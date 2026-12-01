@@ -193,6 +193,24 @@ for (const [cmd, template, text] of [[Command.FOLLOW, 'follow', '小明关注了
   });
 }
 
+test('skips every announcement from exact names in ignoredUsers', () => {
+  const config = validateConfig({ignoredUsers: ['小明', '小红'], events: {paidGift: true, freeGift: true, member: true}});
+  const authorName = '小红';
+  for (const message of [
+    danmaku(),
+    ...[Command.ENTER, Command.FOLLOW, Command.LIKE].map(cmd => ({cmd, data: {authorName}})),
+    {cmd: Command.SUPER_CHAT, data: {authorName, content: '你好', price: 30}},
+    {cmd: Command.GIFT, data: {authorName, giftName: '礼物', totalCoin: 1000}},
+    {cmd: Command.GIFT, data: {authorName, giftName: '礼物', totalCoin: 0}},
+    {cmd: Command.MEMBER, data: {authorName, privilegeType: 3}},
+  ]) {
+    assert.equal(formatMessage(message, config), null);
+  }
+  const other = danmaku('小红你好');
+  other.data[2] = '小明同学';
+  assert.equal(formattedText(other, config), '小明同学说，小红你好');
+});
+
 test('skips only entry announcements for exact names in ignoredEnterUsers', () => {
   const config = validateConfig({ignoredEnterUsers: ['小明', '小红']});
   const enter = authorName => formattedText({cmd: Command.ENTER, data: {authorName}}, config);

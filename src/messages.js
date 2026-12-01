@@ -68,7 +68,7 @@ export function formatMessage(message, config) {
       event = 'member';
     }
   }
-  if (!event || !config.events[event]) return null;
+  if (!event || !config.events[event] || config.ignoredUsers.includes(author)) return null;
 
   const nameText = cleanText(String(author ?? ''), config.maxLength);
   const nameLanguage = detectLanguage(nameText, {isName: true});

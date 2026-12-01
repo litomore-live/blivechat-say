@@ -102,6 +102,7 @@ ln -s /path/to/blivechat-say /path/to/blivechat/data/plugins/blivechat-say
     "小明": {"voice": "Tingting (Chinese (China mainland))"},
     "小红": {"voice": "Meijia (Chinese (Taiwan))"}
   },
+  "ignoredUsers": ["小李"],
   "ignoredEnterUsers": ["小明", "小红"],
   "events": {
     "like": false,
@@ -119,6 +120,7 @@ ln -s /path/to/blivechat-say /path/to/blivechat/data/plugins/blivechat-say
 | `default.audioDevice` | `""` | macOS 音频设备 ID 或名称，空值使用默认设备；可运行 `say --audio-device '?'` 查询 |
 | `default.volume` | `null` | 仅 Windows，0 到 100；macOS 调整系统音量 |
 | `users` | `{}` | 按完整用户名配置专属音色，每项为 `{"voice": "音色名称"}` |
+| `ignoredUsers` | `[]` | 按完整显示名精确匹配，跳过这些用户的所有播报，包括弹幕、进场、关注、点赞、醒目留言、礼物和上舰。保存后对新收到的事件生效 |
 | `ignoredEnterUsers` | `[]` | 按完整显示名精确匹配，只跳过这些用户的进场播报。保存后对新收到的进场事件生效 |
 | `maxQueueSize` | `5` | 等待队列长度，不含当前播报；满时丢弃最旧的待播消息 |
 | `maxAgeSeconds` | `30` | 等待超过此秒数的消息不再播报 |
