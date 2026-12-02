@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="534" viewBox="0 0 1120 534" lang="en" role="img" aria-labelledby="title desc">
+  <title id="title">blivechat-say · From chat to speech</title>
+  <desc id="desc">A viewer sends “Hello!” in a Bilibili Live room. The blivechat host forwards the event over a local WebSocket to the Node.js plugin. The plugin filters the event, detects the language, formats the text, queues it and selects a voice. LitoMove Live Voices calls the host’s macOS or Windows speech engine to read “Alice says, Hello!” aloud.</desc>
+  <defs>
+    <pattern id="mesh" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.5" fill="#1d201e"/>
+    </pattern>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#454840"/>
+    </pattern>
+    <clipPath id="face"><rect x="1" y="1" width="1118" height="185" rx="12"/></clipPath>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="m1 1 4 2-4 2" fill="none" stroke="#eafa9d" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: 'Helvetica Neue', Arial, sans-serif; fill: #f4f2e7; }
+    .mono { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; }
+    .label { font-size: 15px; font-weight: 700; letter-spacing: 1.4px; fill: #eafa9d; }
+    .module { font-size: 25px; font-weight: 650; }
+    .body { font-size: 17px; fill: #d2d5c9; }
+    .wire { fill: none; stroke: #eafa9d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow); }
+  </style>
+  <rect width="1120" height="534" rx="13" fill="#21241f"/>
+  <!-- A printed speaker cone and its eccentric grooves form the cover illustration. -->
+  <g clip-path="url(#face)">
+    <rect width="1120" height="187" fill="#f5f1df"/>
+    <path d="M695 0H1120V187H620Z" fill="#ec6543"/>
+    <path d="M776 0H1120V187H703Z" fill="url(#mesh)"/>
+    <g transform="translate(940 85) rotate(-18)">
+      <ellipse rx="161" ry="137" fill="#23251f" stroke="#23251f" stroke-width="7"/>
+      <g stroke="#ee7955" fill="none">
+        <ellipse rx="153" ry="129" stroke-width="4"/>
+        <ellipse rx="143" ry="119" stroke-width="2"/>
+        <ellipse rx="133" ry="109" stroke-width="3"/>
+        <ellipse rx="123" ry="99" stroke-width="2"/>
+        <ellipse rx="113" ry="89" stroke-width="4"/>
+        <ellipse rx="102" ry="79" stroke-width="2"/>
+        <ellipse rx="91" ry="69" stroke-width="4"/>
+        <ellipse rx="80" ry="59" stroke-width="2"/>
+        <ellipse rx="69" ry="49" stroke-width="3"/>
+      </g>
+      <ellipse cx="-3" cy="-1" rx="55" ry="40" fill="#ed6848"/>
+      <ellipse cx="-9" cy="-5" rx="45" ry="31" fill="#f4a482"/>
+      <ellipse cx="-10" cy="-6" rx="44" ry="30" fill="url(#mesh)"/>
+    </g>
+    <g fill="#262922">
+      <rect x="36" y="27" width="25" height="25" rx="5"/>
+      <path d="M42 40h2m3-5v10m3-14v17m3-11v6m3-4v2" stroke="#eafa9d" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <text x="73" y="46" class="mono" style="fill:#292d24;font-size:19px;font-weight:700">blivechat-say</text>
+    <text x="32" y="122" style="fill:#20231e;font-size:70px;letter-spacing:-3px;font-weight:750">From chat to speech.</text>
+    <text x="36" y="159" style="fill:#41473b;font-size:21px">Native voice playback for Bilibili Live</text>
+  </g>
+  <rect x="1" y="188" width="1118" height="335" fill="url(#grid)"/>
+  <!-- Input and protocol -->
+  <text x="36" y="227" class="mono label">LIVE INPUT</text>
+  <rect x="36" y="250" width="212" height="79" rx="6" fill="#f4f1e3"/>
+  <path d="M54 328v11l15-11" fill="#f4f1e3"/>
+  <text x="52" y="277" style="fill:#52564b;font-size:16px">Alice · Bilibili Live</text>
+  <text x="51" y="309" style="fill:#252821;font-size:28px;font-weight:700">“Hello!”</text>
+  <path class="wire" d="M142 330v24"/>
+  <rect x="36" y="361" width="212" height="70" rx="5" fill="#30342c" stroke="#6f7664"/>
+  <text x="52" y="389" class="module">blivechat</text>
+  <text x="52" y="414" class="body">Plugin SDK 1.x host</text>
+  <path class="wire" d="M249 396h27v-114h22"/>
+  <text x="36" y="472" class="mono" style="fill:#f5b095;font-size:17px">Local WebSocket</text>
+  <text x="36" y="498" class="body">Bearer token · JSON events</text>
+  <!-- Runtime signal chain -->
+  <text x="306" y="227" class="mono label">NODE.JS PLUGIN</text>
+  <rect x="306" y="250" width="367" height="260" rx="7" fill="#2d312a" stroke="#666d5f"/>
+  <g fill="none" stroke="#808974">
+    <path d="M306 328h367M306 418h367"/>
+    <path d="M330 279v192" stroke-dasharray="2 5"/>
+  </g>
+  <g fill="#eafa9d" stroke="#2d312a" stroke-width="4">
+    <circle cx="330" cy="279" r="7"/><circle cx="330" cy="362" r="7"/><circle cx="330" cy="455" r="7"/>
+  </g>
+  <text x="349" y="285" class="module">Filter &amp; format</text>
+  <text x="349" y="311" class="body">Detect language and build the phrase</text>
+  <text x="349" y="369" class="module">Speech queue</text>
+  <text x="349" y="396" class="body">Skip repeats and expired messages</text>
+  <text x="349" y="462" class="module">Voice selection</text>
+  <text x="349" y="489" class="body">Match user settings and language</text>
+  <!-- Speech backend and its platform branches -->
+  <path class="wire" d="M674 456h23v-174h22"/>
+  <text x="727" y="227" class="mono label">HOST AUDIO</text>
+  <rect x="727" y="250" width="357" height="59" rx="6" fill="#eafa9d"/>
+  <text x="744" y="287" class="module" style="fill:#262b21">LitoMove Live Voices</text>
+  <path d="M738 309v111m0-68h16m-16 68h16" fill="none" stroke="#c6d18e" stroke-width="2"/>
+  <g>
+    <text x="766" y="351" class="module">macOS</text>
+    <text x="766" y="377" class="body">say or Swift / AVSpeechSynthesizer</text>
+    <text x="766" y="421" class="module">Windows</text>
+    <text x="766" y="447" class="body">PowerShell / SpeechSynthesizer</text>
+  </g>
+  <rect x="727" y="466" width="357" height="44" rx="22" fill="#3e382c"/>
+  <path d="M748 486h4l6-5v15l-6-5h-4zm15-3q5 5 0 10" stroke="#ffab87" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="778" y="495" style="fill:#ffd2b5;font-size:19px">“Alice says, Hello!”</text>
+</svg>
