@@ -1,3 +1,4 @@
+import {userSettings} from './config.js';
 import {announcementLanguage, detectLanguage, hasLocalizedAnnouncement} from './voice-selection.js';
 
 // Wire format follows blcsdk/blcsdk/models.py, not the frontend chat protocol.
@@ -10,6 +11,14 @@ export function cleanText(text, maxLength) {
     .replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
   const characters = Array.from(clean);
   return characters.length > maxLength ? `${characters.slice(0, maxLength).join('')}…` : clean;
+}
+
+export function replaceContent(text, defaults, overrides) {
+  const readings = overrides ? {...defaults, ...overrides} : defaults;
+  const terms = Object.keys(readings).sort((a, b) => b.length - a.length);
+  if (!terms.length) return text;
+  const pattern = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|');
+  return text.replace(new RegExp(pattern, 'gu'), term => readings[term]);
 }
 
 const announcements = {
@@ -70,8 +79,11 @@ export function formatMessage(message, config) {
   }
   if (!event || !config.events[event] || config.ignoredUsers.includes(author)) return null;
 
-  const nameText = cleanText(String(author ?? ''), config.maxLength);
+  const viewer = userSettings(config, author);
+  const spokenName = viewer?.spokenName ?? author;
+  const nameText = cleanText(String(spokenName ?? ''), config.maxLength);
   const nameLanguage = detectLanguage(nameText, {isName: true});
+  if (content !== undefined) content = replaceContent(content, config.default.replacements, viewer?.replacements);
   const body = content && cleanText(content, config.maxLength);
   if (event === 'text' && !body) return null;
   const contentLanguage = body ? detectLanguage(body) : undefined;
@@ -79,10 +91,10 @@ export function formatMessage(message, config) {
   const language = englishEntry ? 'zh' : announcementLanguage(nameLanguage, contentLanguage);
   const phrases = announcements[language] ?? announcements.zh;
   const template = message.cmd === Command.GIFT ? phrases.gift : phrases[event];
-  const values = {author, content, price: data.price, num: data.num ?? 1, gift: data.giftName,
+  const values = {author: spokenName, content, price: data.price, num: data.num ?? 1, gift: data.giftName,
     guard: phrases.ranks[data.privilegeType] ?? phrases.ranks[0]};
   const render = phrase => cleanText(phrase.replace(/\{(\w+)\}/gu, (_, key) => String(values[key] ?? '')), config.maxLength);
-  const text = render(template);
+  const text = render(event === 'superChat' && !body ? template.replace(/，?\{content\}$/u, '') : template);
   const announcement = {text, author, language};
   if (event === 'text') {
     announcement.chat = {uid: data[16] || '', roomId: message.extra?.roomId, body, language: contentLanguage ?? language};

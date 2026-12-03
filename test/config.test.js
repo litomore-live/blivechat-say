@@ -108,6 +108,18 @@ test('validates nested fields and installed names, identifiers and aliases', asy
   }
 });
 
+test('validates global and viewer readings and lets a viewer inherit the default voice', () => {
+  for (const replacements of [null, [], 'text', {'': 'empty'}, {word: 3}]) {
+    assert.throws(() => validateConfig({default: {replacements}}), /default\.replacements/u);
+    assert.throws(() => validateConfig({users: {Alice: {replacements}}}), /replacements/u);
+  }
+  for (const spokenName of ['', '   ', null, 10]) {
+    assert.throws(() => validateConfig({users: {Alice: {spokenName}}}), /spokenName/u);
+  }
+  const config = validateConfig({default: {voice: 'Meijia'}, users: {Alice: {replacements: {}}, Bob: {spokenName: '小明'}}});
+  for (const author of ['Alice', 'Bob']) assert.equal(speechOptions(config, {author}).voice, 'Meijia');
+});
+
 test('reloads atomic saves, caches speech lookups and retains the last valid whole config on errors/deletion', {timeout: 10000}, async t => {
   const path = await fixture(t);
   await writeFile(path, JSON.stringify(input()));

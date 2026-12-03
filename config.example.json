@@ -3,7 +3,8 @@
     "voice": "",
     "rate": null,
     "audioDevice": "",
-    "volume": null
+    "volume": null,
+    "replacements": {}
   },
   "users": {},
   "ignoredUsers": [],

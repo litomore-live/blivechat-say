@@ -118,7 +118,8 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `default.rate` | `null` | System speaking rate. On macOS, specify a positive integer in words per minute. On Windows, use an integer from −10 to 10. |
 | `default.audioDevice` | `""` | macOS output device ID or name. An empty string uses the default device. List devices with `say --audio-device '?'`. |
 | `default.volume` | `null` | Windows volume from 0 to 100. On macOS, adjust the system volume. |
-| `users` | `{}` | Per-viewer preferences keyed by exact display name. Each entry takes the form `{"voice": "installed voice name"}`. |
+| `default.replacements` | `{}` | Literal text replacements for chat and Super Chat message bodies. |
+| `users` | `{}` | Per-viewer preferences keyed by exact display name. Each entry can set any combination of `voice`, `spokenName` and `replacements`. |
 | `ignoredUsers` | `[]` | Skip all announcements for these exact display names. |
 | `ignoredEnterUsers` | `[]` | Skip room-entry announcements for these exact display names. |
 | `maxQueueSize` | `5` | Maximum number of waiting announcements, excluding the one playing. When full, the queue drops the oldest waiting item. |
@@ -129,6 +130,28 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `events` | See below | A boolean switch for each event type. |
 
 Chat (`text`), room entries (`enter`), follows (`follow`), likes (`like`) and paid highlighted messages (`superChat`) are enabled by default. Paid gifts (`paidGift`), free gifts (`freeGift`) and fleet memberships (`member`) are disabled by default. Entries, follows and likes require the [optional event bridge](#room-entries-follows-and-likes).
+
+### Custom readings
+
+```json
+{
+  "default": {
+    "replacements": {"233": "哈哈哈", "B站": "哔哩哔哩", "[doge]": ""}
+  },
+  "users": {
+    "小明_Official": {
+      "spokenName": "小明",
+      "replacements": {"233": "笑死我了"}
+    }
+  }
+}
+```
+
+When 小明_Official sends `B站 233 [doge]`, the plugin reads “小明说，哔哩哔哩 笑死我了”. Other viewers get the global reading “哈哈哈” for `233`. A viewer inherits every global entry except the keys they override. To keep a term verbatim for one viewer, set its reading to the original text, such as `"233": "233"`.
+
+Matching is literal and case-sensitive. The plugin replaces every occurrence in a single left-to-right pass over the original body, taking the longest match at each position. Replacement text is final. An empty reading deletes the match. If the whole body disappears, chat is skipped and Super Chat still announces the sender and amount.
+
+`spokenName` sets how the viewer’s name is read in every enabled event. Use the original display name for voice preferences and ignore lists. Language detection and the length limit apply to the resulting speech. Saving the file updates the readings for newly received messages. To preview a global reading, run `npm start -- --test "B站 233"`.
 
 ### Custom paths and migration
 

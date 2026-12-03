@@ -3,14 +3,14 @@ import {resolve} from 'node:path';
 import {say, getVoices, killRunningSay} from '../../voices/src/index.js';
 import {defaultConfigPath, initializeConfig, loadConfig, validateVoices} from './config.js';
 import {watchConfig} from './watch-config.js';
-import {cleanText} from './messages.js';
+import {cleanText, replaceContent} from './messages.js';
 import {SpeechQueue} from './queue.js';
 import {maintainPluginConnection} from './client.js';
 import {createVoiceCatalog, detectLanguage} from './voice-selection.js';
 import {speakAnnouncement} from './speech.js';
 
 function configuredVoices(config) {
-  const includeEdge = [config.default, ...Object.values(config.users)].some(settings => settings.voice.startsWith('edge:'));
+  const includeEdge = [config.default, ...Object.values(config.users)].some(settings => settings.voice?.startsWith('edge:'));
   return getVoices({source: includeEdge ? 'all' : 'native'});
 }
 
@@ -43,7 +43,7 @@ async function main() {
       console.log(`配置检查通过：${path}`);
       return;
     }
-    const text = cleanText(values.test, config.maxLength);
+    const text = cleanText(replaceContent(values.test, config.default.replacements), config.maxLength);
     if (!text) throw new Error('试听文本不能为空');
     const stop = () => { void killRunningSay().finally(() => process.exit(0)); };
     process.once('SIGINT', stop);

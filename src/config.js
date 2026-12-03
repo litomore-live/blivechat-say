@@ -13,6 +13,12 @@ const defaults = JSON.parse(await readFile(new URL('../config.example.json', imp
 const speechKeys = ['voice', 'rate', 'audioDevice', 'volume'];
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+function validateReplacements(value, path) {
+  if (!isObject(value) || Object.entries(value).some(([key, reading]) => !key.length || typeof reading !== 'string')) {
+    throw new Error(`${path} 必须是以非空字符串为键、字符串为值的对象`);
+  }
+}
+
 export function validateConfig(input, platform = process.platform) {
   if (!isObject(input)) throw new Error('配置必须是 JSON 对象');
   // Older configs used an empty template to turn off an event.
@@ -34,8 +40,9 @@ export function validateConfig(input, platform = process.platform) {
   }
   const config = {...defaults, ...settings, default: {...defaults.default, ...settings.default}, users: {...settings.users}, events};
   for (const key of Object.keys(config.default)) {
-    if (!speechKeys.includes(key)) throw new Error(`未知默认声音配置项：${key}`);
+    if (!Object.hasOwn(defaults.default, key)) throw new Error(`未知默认配置项：${key}`);
   }
+  validateReplacements(config.default.replacements, 'default.replacements');
   if (typeof config.followWebFallback !== 'boolean') throw new Error('followWebFallback 必须是布尔值');
   for (const key of ['ignoredUsers', 'ignoredEnterUsers']) {
     if (!Array.isArray(config[key]) || !config[key].every(name => typeof name === 'string' && name.trim())) {
@@ -59,9 +66,14 @@ export function validateConfig(input, platform = process.platform) {
   if (platform === 'darwin' && volume !== null) throw new Error('volume 仅支持 Windows；macOS 请调整系统音量');
   if (platform === 'win32' && audioDevice) throw new Error('audioDevice 仅支持 macOS');
   for (const [author, settings] of Object.entries(config.users)) {
-    if (!author.trim() || !isObject(settings) || Object.keys(settings).some(key => key !== 'voice') ||
-      typeof settings.voice !== 'string' || !settings.voice.trim()) {
-      throw new Error('users 中每位用户必须配置非空的 voice，且只支持 voice 字段');
+    if (!author.trim() || !isObject(settings) || !Object.keys(settings).length) {
+      throw new Error('users 中的用户名不能为空，每位用户至少需要一项设置');
+    }
+    for (const [key, value] of Object.entries(settings)) {
+      const path = `users[${JSON.stringify(author)}].${key}`;
+      if (key === 'replacements') validateReplacements(value, path);
+      else if (key !== 'voice' && key !== 'spokenName') throw new Error(`未知用户配置项：${path}`);
+      else if (typeof value !== 'string' || !value.trim()) throw new Error(`${path} 必须是非空字符串`);
     }
   }
   return config;
@@ -78,9 +90,17 @@ export function validateVoices(config, catalog) {
   }
 }
 
+export function userSettings(config, author) {
+  if (typeof author === 'string' && Object.hasOwn(config.users, author)) return config.users[author];
+}
+
+export function preferredVoice(config, author) {
+  return userSettings(config, author)?.voice ?? config.default.voice;
+}
+
 export function speechOptions(config, {platform = process.platform, author, catalog, language, autoSelectVoice = false} = {}) {
   const {voice, rate, audioDevice, volume} = config.default;
-  const preferred = typeof author === 'string' && Object.hasOwn(config.users, author) ? config.users[author].voice : voice;
+  const preferred = preferredVoice(config, author);
   const selectedVoice = catalog && (preferred || autoSelectVoice) ? catalog.select(preferred, language, voice) : preferred;
   const options = {skipRunningCheck: true};
   if (selectedVoice) options.voice = selectedVoice;

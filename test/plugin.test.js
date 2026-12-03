@@ -51,6 +51,50 @@ test('combines separately detected name and body languages for each announcement
   }
 });
 
+test('overrides individual global readings and takes the longest literal match in one pass', () => {
+  const config = validateConfig({
+    default: {replacements: {'233': '哈哈哈', 'B站': '哔哩哔哩', 'B站直播': '频道', '[doge]': '', x: '$&', y: 'x', GG: '胜利'}},
+    users: {'小明': {replacements: {'233': '笑死我了', GG: 'GG'}}},
+  });
+  const message = danmaku('B站直播 B站 233[doge]233 xy GG gg');
+  assert.equal(formatMessage(message, config).chat.body, '频道 哔哩哔哩 笑死我了笑死我了 $&x GG gg');
+  message.data[2] = '小红';
+  assert.equal(formatMessage(message, config).chat.body, '频道 哔哩哔哩 哈哈哈哈哈哈 $&x 胜利 gg');
+  assert.equal(formatMessage(danmaku('[doge]'), config), null);
+  const superChat = {cmd: Command.SUPER_CHAT, data: {authorName: '小明', price: 30, content: '233'}};
+  assert.equal(formattedText(superChat, config), '小明发送了30元的醒目留言，笑死我了');
+  superChat.data.content = '[doge]';
+  assert.equal(formattedText(superChat, config), '小明发送了30元的醒目留言');
+});
+
+test('uses spoken readings before language detection, sanitizing and truncation', () => {
+  const config = validateConfig({maxLength: 6, default: {replacements: {'remove this': '', GG: 'こんにちは', X: '[[x]]'}}});
+  const chat = formatMessage(danmaku('remove thisGG'), config);
+  assert.equal(chat.chat.body, 'こんにちは');
+  assert.equal(chat.language, 'ja');
+  assert.equal(formatMessage(danmaku('XX'), config).chat.body, '［［x］］［…');
+});
+
+test('speaks aliases while keeping original names for filters, speaker identity and viewer rules', async () => {
+  const config = validateConfig({
+    users: {'小明': {spokenName: 'Alice', replacements: {GG: 'Hello'}}, '小红': {spokenName: 'Alice'}},
+    default: {replacements: {Alice: 'everyone'}}, ignoredUsers: ['Alice'], ignoredEnterUsers: ['小红'],
+  });
+  const spoken = [];
+  const queue = new SpeechQueue({...config, speak: async ({text, author}) => spoken.push([author, text])});
+  queue.enqueue(formatMessage(danmaku('GG'), config));
+  queue.enqueue(formatMessage(danmaku('GG Alice'), config));
+  for (const authorName of ['小明', '小红']) {
+    queue.enqueue(formatMessage({cmd: Command.FOLLOW, data: {authorName}}, config));
+  }
+  await nextTurn();
+  assert.deepEqual(spoken, [
+    ['小明', 'Alice says, Hello'], ['小明', 'Hello everyone'],
+    ['小明', 'Alice followed the channel'], ['小红', 'Alice followed the channel'],
+  ]);
+  assert.equal(formattedText({cmd: Command.ENTER, data: {authorName: '小红'}}, config), null);
+});
+
 test('reads the introduction in the global voice and foreign content in a matching installed voice', async () => {
   const catalog = createVoiceCatalog([
     {name: 'Meijia', languageCode: 'zh_TW'}, {name: 'Yue', languageCode: 'zh_CN'},

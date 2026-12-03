@@ -5,7 +5,7 @@ function sameChatSpeaker(current, previous) {
 
 function isRepeat(current, previous) {
   if (current.text !== previous?.text) return false;
-  if (!current.chat && !previous.chat) return true;
+  if (!current.chat && !previous.chat) return current.author === previous.author;
   return sameChatSpeaker(current, previous) && current.chat.body === previous.chat.body;
 }
 
