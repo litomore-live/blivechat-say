@@ -8,7 +8,7 @@ import WebSocket, {WebSocketServer} from 'ws';
 import {validateConfig, speechOptions} from '../src/config.js';
 import {Command, cleanText, formatMessage} from '../src/messages.js';
 import {SpeechQueue} from '../src/queue.js';
-import {connectPlugin} from '../src/client.js';
+import {connectPlugin, maintainPluginConnection} from '../src/client.js';
 import {speakAnnouncement} from '../src/speech.js';
 import {createVoiceCatalog} from '../src/voice-selection.js';
 
@@ -299,29 +299,39 @@ test('reads only the body of consecutive chat from the same speaker in the same 
   ]);
 });
 
-async function mockConnection(t, options = {}) {
+function mockHost(t, options = {}) {
   // Real HTTP upgrade and WebSocket framing over streams; no TCP listener required.
-  const incoming = new PassThrough();
-  const outgoing = new PassThrough();
-  const clientStream = Duplex.from({readable: incoming, writable: outgoing});
-  const serverStream = Duplex.from({readable: outgoing, writable: incoming});
   const httpServer = http.createServer();
-  const server = new WebSocketServer({server: httpServer});
-  httpServer.emit('connection', serverStream);
+  const server = new WebSocketServer({server: httpServer, ...options});
   t.after(() => {
     for (const peer of server.clients) peer.terminate();
-    clientStream.destroy();
-    serverStream.destroy();
     server.close();
     httpServer.close();
   });
+  function createSocket(url, settings) {
+    const incoming = new PassThrough();
+    const outgoing = new PassThrough();
+    const clientStream = Duplex.from({readable: incoming, writable: outgoing});
+    const serverStream = Duplex.from({readable: outgoing, writable: incoming});
+    httpServer.emit('connection', serverStream);
+    t.after(() => {
+      clientStream.destroy();
+      serverStream.destroy();
+    });
+    return new WebSocket(url, {...settings, createConnection: () => clientStream});
+  }
+  return {server, createSocket};
+}
+
+async function mockConnection(t, options = {}) {
+  const {server, createSocket} = mockHost(t);
   const received = [];
   let stopped = false;
   let finish;
   const done = new Promise(resolve => { finish = resolve; });
   const connected = once(server, 'connection');
   const client = connectPlugin({port: 12450, token: 'test-token', config: validateConfig({}),
-    createSocket: (url, settings) => new WebSocket(url, {...settings, createConnection: () => clientStream}),
+    createSocket,
     queue: {enqueue: ({text, author}) => received.push({text, author}), stop: async () => { stopped = true; }}, log: () => {},
     onStop: finish, ...options,
   });
@@ -413,6 +423,72 @@ test('terminates when INIT or server heartbeat is missing', {timeout: 5000}, asy
   const second = await mockConnection(t, {timeoutMs: 50});
   second.peer.send(JSON.stringify({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}}));
   assert.match((await second.done).message, /心跳/u);
+});
+
+for (const cause of ['host close', 'heartbeat timeout']) {
+  test(`resumes speech after ${cause} and discards the disconnected queue`, {timeout: 5000}, async t => {
+    const {server, createSocket} = mockHost(t);
+    const connected = once(server, 'connection');
+    const config = validateConfig({});
+    const firstSpeech = Promise.withResolvers();
+    const resumed = Promise.withResolvers();
+    const playback = Promise.withResolvers();
+    const spoken = [];
+    const client = maintainPluginConnection({port: 12450, token: 'test-token', config, createSocket,
+      timeoutMs: 100, retryDelayMs: 1, log: () => {}, onStop: () => {},
+      createQueue: () => new SpeechQueue({...config, cancel: playback.resolve, speak: ({text}) => {
+        spoken.push(text);
+        if (spoken.length === 1) {
+          firstSpeech.resolve();
+          return playback.promise;
+        }
+        resumed.resolve();
+      }}),
+    });
+    t.after(() => client.stop());
+    const init = JSON.stringify({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}});
+    const [first] = await connected;
+    const reconnected = once(server, 'connection');
+    first.send(init);
+    first.send(JSON.stringify(danmaku('休眠前')));
+    first.send(JSON.stringify(danmaku('旧消息')));
+    await firstSpeech.promise;
+    if (cause === 'host close') first.close();
+    const [second, request] = await reconnected;
+    assert.equal(request.headers.authorization, 'Bearer test-token');
+    second.send(JSON.stringify(danmaku('初始化前')));
+    second.send(init);
+    second.send(JSON.stringify(danmaku('唤醒后')));
+    await resumed.promise;
+    assert.deepEqual(spoken, ['小明说，休眠前', '小明说，唤醒后']);
+  });
+}
+
+test('stops retrying when the host revokes the plugin token', {timeout: 5000}, async t => {
+  const statuses = [503, 403];
+  const {createSocket} = mockHost(t, {verifyClient: (_info, accept) => accept(false, statuses.shift())});
+  const done = Promise.withResolvers();
+  const client = maintainPluginConnection({port: 12450, token: 'test-token', createSocket,
+    createQueue: () => ({stop() {}}), retryDelayMs: 1, log: () => {}, onStop: done.resolve,
+  });
+  t.after(() => client.stop());
+  assert.match((await done.promise).message, /HTTP 403/u);
+  assert.deepEqual(statuses, []);
+});
+
+test('exits after eight unsuccessful retries while the host is unavailable', {timeout: 5000}, async t => {
+  let attempts = 0;
+  const {createSocket} = mockHost(t, {verifyClient: (_info, accept) => {
+    attempts++;
+    accept(false, 503);
+  }});
+  const done = Promise.withResolvers();
+  const client = maintainPluginConnection({port: 12450, token: 'test-token', createSocket,
+    createQueue: () => ({stop() {}}), retryDelayMs: 0, log: () => {}, onStop: done.resolve,
+  });
+  t.after(() => client.stop());
+  assert.match((await done.promise).message, /HTTP 503/u);
+  assert.equal(attempts, 9);
 });
 
 test('queues entries with the author voice and observes updated event switches and room filters', {timeout: 5000}, async t => {

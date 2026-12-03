@@ -5,7 +5,7 @@ import {defaultConfigPath, initializeConfig, loadConfig, validateVoices} from '.
 import {watchConfig} from './watch-config.js';
 import {cleanText} from './messages.js';
 import {SpeechQueue} from './queue.js';
-import {connectPlugin} from './client.js';
+import {maintainPluginConnection} from './client.js';
 import {createVoiceCatalog, detectLanguage} from './voice-selection.js';
 import {speakAnnouncement} from './speech.js';
 
@@ -60,18 +60,22 @@ async function main() {
       if (queue.pending.length > config.maxQueueSize) queue.pending.splice(0, queue.pending.length - config.maxQueueSize);
     }
   }});
-  queue = new SpeechQueue({
-    ...settings.config,
-    speak: announcement => speakAnnouncement(announcement, {
-      config: settings.config, catalog: settings.catalog, say, isStopped: () => queue.stopped,
-    }),
-    cancel: killRunningSay,
-    onError: error => console.error(`播报失败：${error.message}`),
-  });
+  function createQueue() {
+    const sessionQueue = new SpeechQueue({
+      ...settings.config,
+      speak: announcement => speakAnnouncement(announcement, {
+        config: settings.config, catalog: settings.catalog, say, isStopped: () => sessionQueue.stopped,
+      }),
+      cancel: killRunningSay,
+      onError: error => console.error(`播报失败：${error.message}`),
+    });
+    queue = sessionQueue;
+    return sessionQueue;
+  }
   let client;
   try {
-    client = connectPlugin({
-      port: process.env.BLC_PORT, token: process.env.BLC_TOKEN, getConfig: () => settings.config, configPath: path, queue,
+    client = maintainPluginConnection({
+      port: process.env.BLC_PORT, token: process.env.BLC_TOKEN, getConfig: () => settings.config, configPath: path, createQueue,
       onStop: error => {
         settings.close();
         if (error) console.error(error.message);

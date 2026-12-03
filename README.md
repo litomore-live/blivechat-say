@@ -83,6 +83,8 @@ If the host cannot find `node`, locate it with `command -v node` on macOS or `wh
 
 For a live connection, blivechat starts the plugin and supplies `BLC_PORT` and `BLC_TOKEN`. Use `--test` for standalone playback.
 
+If the plugin loses its connection after sleep, it clears pending speech and reconnects automatically. New messages are read once the connection is ready. If chat is visible but speech stays silent after all eight retries, disable **原生语音播报** in the plugin manager, wait at least three seconds, then enable it again.
+
 ## Configuration
 
 The default file is `~/.config/blivechat-say/config.json`. On Windows, look under `.config\blivechat-say\config.json` in your user profile. If `XDG_CONFIG_HOME` is an absolute path, the plugin uses `$XDG_CONFIG_HOME/blivechat-say/config.json`.
@@ -220,6 +222,6 @@ python3 -B -m unittest discover -s bridge -p 'test_*.py'
 npm start -- --config ~/.config/blivechat-say/config.json --test "Testing my voice settings."
 ```
 
-The client opens `ws://localhost:<BLC_PORT>/api/plugin/websocket` with the header `Authorization: Bearer <BLC_TOKEN>`, waits for `BLC_INIT`, then consumes JSON events and sends a heartbeat every 30 seconds. The plugin exits when the host disconnects. [blivechat plugin guide](https://github.com/xfgryujk/blivechat/wiki/插件系统) · [Python SDK message definitions](https://github.com/xfgryujk/blivechat/blob/dev/blcsdk/blcsdk/models.py)
+The client opens `ws://localhost:<BLC_PORT>/api/plugin/websocket` with the header `Authorization: Bearer <BLC_TOKEN>`, waits for `BLC_INIT`, then consumes JSON events and sends a heartbeat every 30 seconds. A disconnect or 35 seconds without a host message triggers a reconnect. The retry delay starts at one second and doubles up to ten seconds. A successful initialization resets the retry count. A revoked token or incompatible SDK ends the process. [blivechat plugin guide](https://github.com/xfgryujk/blivechat/wiki/插件系统) · [Python SDK message definitions](https://github.com/xfgryujk/blivechat/blob/dev/blcsdk/blcsdk/models.py)
 
 The Node.js tests exercise the HTTP/WebSocket handshake and message frames over in-memory streams, including authentication, initialization, binary JSON frames, heartbeats, disconnects, decoding and queue behavior. They run without a listening port or audible output. The Windows speech backend still needs a playback check on a Windows machine.
