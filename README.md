@@ -1,6 +1,6 @@
 # blivechat-say
 
-![A viewer sends “Hello!” in Bilibili Live. The blivechat host forwards the event over a local WebSocket. The Node.js plugin filters and formats the message, queues it and selects a voice. LitoMove Live Voices calls the macOS or Windows speech engine to read “Alice says, Hello!” aloud.](docs/cover.svg)
+![Alice sends “Hello!” in Bilibili Live. The plugin queues the message and selects a voice. LitoMove Live Voices synthesizes “Alice says, Hello!” using a macOS or Windows system voice or Microsoft Edge TTS online. The host plays the audio.](docs/cover.svg)
 
 `blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Speech synthesis supports installed system voices and optional Microsoft Edge online voices. If the backend runs on a remote server or in a container, audio output belongs to that host.
 
@@ -9,7 +9,7 @@
 1. A viewer sends a message in a Bilibili Live room. With server forwarding enabled, blivechat delivers the chat event to the plugin over a local WebSocket.
 2. The Node.js plugin applies the room, event and user filters. It cleans the text, detects the languages of the display name and message, and formats the announcement. For example, when Alice sends `Hello!`, the English announcement is `Alice says, Hello!`.
 3. A bounded queue plays one announcement at a time. It skips expired messages and consecutive duplicate chat messages from the same viewer.
-4. When playback starts, the plugin selects a voice using the current settings and detected language. Its sibling library wraps `native-say` and adds support for Siri voices. On macOS it uses `say` or a Swift helper with `AVSpeechSynthesizer`. On Windows it uses PowerShell and `SpeechSynthesizer`. [LitoMove Live Voices](https://github.com/litomore-live/voices) · [native-say](https://github.com/LitoMore/native-say)
+4. When playback starts, the plugin selects a voice using the current settings and detected language. For system voices, LitoMove Live Voices uses `say` or Swift with `AVSpeechSynthesizer` on macOS, and PowerShell with `SpeechSynthesizer` on Windows. For an Edge voice, it sends the announcement text to Microsoft for synthesis. Both routes play audio on the blivechat host. [LitoMove Live Voices](https://github.com/litomore-live/voices) · [native-say](https://github.com/LitoMore/native-say)
 
 ## Install and try a voice
 
