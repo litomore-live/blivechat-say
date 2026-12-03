@@ -180,6 +180,18 @@ test('a Chinese name and Japanese message split before the connector and honor t
   }
 });
 
+test('submits the Chinese name and Japanese connector and body as one playback request', async () => {
+  const config = validateConfig({default: {voice: 'Meijia', rate: 3}});
+  const catalog = createVoiceCatalog([{name: 'Meijia', languageCode: 'zh_TW'}, {name: 'Kyoko', languageCode: 'ja_JP'}]);
+  const calls = [];
+  await speakAnnouncement(formatMessage(danmaku('こんにちは'), config), {
+    config, catalog, saySegments: (...args) => calls.push(args),
+  });
+  assert.deepEqual(calls, [[[
+    {text: '小明', voice: 'Meijia'}, {text: 'さんが言いました。こんにちは', voice: 'Kyoko'},
+  ], {rate: 3, skipRunningCheck: true}]]);
+});
+
 test('decodes actual SDK array positions and excludes synthetic, mirrored, gift and emoticon messages', () => {
   const config = validateConfig({});
   assert.equal(formattedText(danmaku(), config), '小明说，你好');

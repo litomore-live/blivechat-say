@@ -1,7 +1,7 @@
 import {preferredVoice, speechOptions} from './config.js';
 import {hasLocalizedAnnouncement} from './voice-selection.js';
 
-export async function speakAnnouncement({text, author, language, contentLanguage, prefixPart, autoSelectVoice}, {config, catalog, say, isStopped = () => false}) {
+export async function speakAnnouncement({text, author, language, contentLanguage, prefixPart, autoSelectVoice}, {config, catalog, say, saySegments, isStopped = () => false}) {
   const options = speechOptions(config, {author, catalog, language, autoSelectVoice});
   if (contentLanguage && !hasLocalizedAnnouncement(contentLanguage)) {
     const matchedVoice = catalog.match(contentLanguage, preferredVoice(config, author));
@@ -14,6 +14,10 @@ export async function speakAnnouncement({text, author, language, contentLanguage
     if (prefixOptions.voice !== options.voice) {
       const rest = text.slice(prefixPart.text.length).trimStart();
       if (!rest || rest === '…') return say(text, prefixOptions);
+      if (saySegments) {
+        const {voice, ...settings} = options;
+        return saySegments([{text: prefixPart.text, voice: prefixOptions.voice}, {text: rest, voice}], settings);
+      }
       await say(prefixPart.text, prefixOptions);
       if (isStopped()) return;
       return say(rest, options);

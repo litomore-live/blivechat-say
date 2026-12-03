@@ -1,6 +1,6 @@
 import {parseArgs} from 'node:util';
 import {resolve} from 'node:path';
-import {say, getVoices, killRunningSay} from '../../voices/src/index.js';
+import * as voices from '../../voices/src/index.js';
 import {defaultConfigPath, initializeConfig, loadConfig, validateVoices} from './config.js';
 import {watchConfig} from './watch-config.js';
 import {cleanText, replaceContent} from './messages.js';
@@ -8,6 +8,8 @@ import {SpeechQueue} from './queue.js';
 import {maintainPluginConnection} from './client.js';
 import {createVoiceCatalog, detectLanguage} from './voice-selection.js';
 import {speakAnnouncement} from './speech.js';
+
+const {say, saySegments, getVoices, killRunningSay} = voices;
 
 function configuredVoices(config) {
   const includeEdge = [config.default, ...Object.values(config.users)].some(settings => settings.voice?.startsWith('edge:'));
@@ -64,7 +66,7 @@ async function main() {
     const sessionQueue = new SpeechQueue({
       ...settings.config,
       speak: announcement => speakAnnouncement(announcement, {
-        config: settings.config, catalog: settings.catalog, say, isStopped: () => sessionQueue.stopped,
+        config: settings.config, catalog: settings.catalog, say, saySegments, isStopped: () => sessionQueue.stopped,
       }),
       cancel: killRunningSay,
       onError: error => console.error(`播报失败：${error.message}`),
