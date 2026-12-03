@@ -78,3 +78,18 @@ test('normalizes macOS Chinese locale variants and keeps explicit dialect choice
     assert.equal(catalog.select('Sichuan', code), 'Sichuan');
   }
 });
+
+test('automatic language matching stays with the configured speech provider', () => {
+  const online = 'edge:zh-CN-XiaoxiaoNeural';
+  const french = 'edge:fr-FR-DeniseNeural';
+  const catalog = createVoiceCatalog([
+    {name: '中文', languageCode: 'zh_CN'},
+    {name: online, engine: 'edge', languageCode: 'zh_CN'},
+    {name: french, engine: 'edge', languageCode: 'fr_FR'},
+  ]);
+  assert.ok(catalog.has(online));
+  assert.equal(catalog.select(online, 'zh'), online);
+  assert.equal(catalog.match('fr', online), french);
+  assert.equal(catalog.match('fr', '中文'), undefined);
+  assert.equal(catalog.match('fr'), undefined);
+});

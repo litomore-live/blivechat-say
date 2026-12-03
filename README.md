@@ -2,7 +2,7 @@
 
 ![A viewer sends “Hello!” in Bilibili Live. The blivechat host forwards the event over a local WebSocket. The Node.js plugin filters and formats the message, queues it and selects a voice. LitoMove Live Voices calls the macOS or Windows speech engine to read “Alice says, Hello!” aloud.](docs/cover.svg)
 
-`blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Speech synthesis uses the voices installed on that computer. If the backend runs on a remote server or in a container, audio output belongs to that host.
+`blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Speech synthesis supports installed system voices and optional Microsoft Edge online voices. If the backend runs on a remote server or in a container, audio output belongs to that host.
 
 ## How a message becomes speech
 
@@ -29,6 +29,8 @@ npm start -- --test "Hello from the live room."
 ```
 
 The last command plays a local sample using the default speech settings. You can try it before connecting a room. To choose a voice, copy its full `name` or `identifier` from `npm run voices` into `default.voice` in your configuration. Leave it empty to use the system default. On macOS, you can download additional voices in the speech options under Accessibility in System Settings.
+
+For online voices, install the optional dependency in the sibling checkout using the [Edge TTS setup instructions](https://github.com/litomore-live/voices/blob/main/CONTRIBUTING.md#edge-online-voices). Run `npm run voices -- --edge` and copy an ID such as `edge:zh-CN-XiaoxiaoNeural` into `default.voice` or a viewer’s `users` entry. The plugin loads the online directory when a configured voice uses Edge. Text selected for Edge synthesis is sent to Microsoft.
 
 ## Connect to blivechat
 

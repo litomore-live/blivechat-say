@@ -9,18 +9,23 @@ import {connectPlugin} from './client.js';
 import {createVoiceCatalog, detectLanguage} from './voice-selection.js';
 import {speakAnnouncement} from './speech.js';
 
+function configuredVoices(config) {
+  const includeEdge = [config.default, ...Object.values(config.users)].some(settings => settings.voice.startsWith('edge:'));
+  return getVoices({source: includeEdge ? 'all' : 'native'});
+}
+
 async function main() {
   const {values} = parseArgs({options: {
-    config: {type: 'string'}, voices: {type: 'boolean'}, test: {type: 'string'}, check: {type: 'boolean'},
+    edge: {type: 'boolean'}, config: {type: 'string'}, voices: {type: 'boolean'}, test: {type: 'string'}, check: {type: 'boolean'},
     'init-config': {type: 'boolean'}, help: {type: 'boolean'},
   }});
   if (values.help) {
-    console.log(`用法：node src/index.js [--config 文件] [--voices | --test "你好" | --check | --init-config]\n默认配置：${defaultConfigPath}`);
+    console.log(`用法：node src/index.js [--config 文件] [--voices [--edge] | --test "你好" | --check | --init-config]\n默认配置：${defaultConfigPath}`);
     return;
   }
   if (!['darwin', 'win32'].includes(process.platform)) throw new Error('仅支持 macOS 和 Windows');
   if (values.voices) {
-    console.table(await getVoices());
+    console.table(await getVoices({source: values.edge ? 'edge' : 'native'}));
     return;
   }
   const explicitPath = values.config || process.env.BLIVECHAT_SAY_CONFIG;
@@ -32,7 +37,7 @@ async function main() {
   }
   if (values.check || values.test !== undefined) {
     const config = await loadConfig(path);
-    const catalog = createVoiceCatalog(await getVoices());
+    const catalog = createVoiceCatalog(await configuredVoices(config));
     validateVoices(config, catalog);
     if (values.check) {
       console.log(`配置检查通过：${path}`);
@@ -48,7 +53,7 @@ async function main() {
     return;
   }
   let queue;
-  const settings = await watchConfig({path, getVoices, onChange: config => {
+  const settings = await watchConfig({path, getVoices: configuredVoices, onChange: config => {
     if (queue) {
       queue.maxQueueSize = config.maxQueueSize;
       queue.maxAgeSeconds = config.maxAgeSeconds;

@@ -56,6 +56,17 @@ const qualityRank = {premium: 2, enhanced: 1, standard: 0};
 const siriNumber = voice => voice.isSiri ? Number(voice.name.match(/\d+/u)?.[0] ?? 0) : 0;
 
 export function createVoiceCatalog(voices) {
+  const local = indexVoices(voices.filter(voice => voice.engine !== 'edge'));
+  const edge = indexVoices(voices.filter(voice => voice.engine === 'edge'));
+  const source = preferred => preferred?.startsWith('edge:') ? edge : local;
+  return {
+    has: key => source(key).has(key),
+    match: (language, preferred) => source(preferred).match(language),
+    select: (preferred, language, fallback) => source(preferred).select(preferred, language, fallback),
+  };
+}
+
+function indexVoices(voices) {
   const available = voices.filter(voice => voice.enabled !== false);
   const languages = new Map();
   const byLocale = new Map();

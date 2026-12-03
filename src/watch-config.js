@@ -23,7 +23,7 @@ export async function watchConfig({path, getVoices, intervalMs = 300, onChange =
 
   async function reload() {
     const next = await loadConfig(path);
-    const nextCatalog = createVoiceCatalog(await getVoices());
+    const nextCatalog = createVoiceCatalog(await getVoices(next));
     validateVoices(next, nextCatalog);
     if (closed) return;
     config = next;
