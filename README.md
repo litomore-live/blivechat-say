@@ -151,7 +151,9 @@ When 小明_Official sends `B站 233 [doge]`, the plugin reads “小明说，�
 
 Matching is literal and case-sensitive. The plugin replaces every occurrence in a single left-to-right pass over the original body, taking the longest match at each position. Replacement text is final. An empty reading deletes the match. If the whole body disappears, chat is skipped and Super Chat still announces the sender and amount.
 
-`spokenName` sets how the viewer’s name is read in every enabled event. Use the original display name for voice preferences and ignore lists. Language detection and the length limit apply to the resulting speech. Saving the file updates the readings for newly received messages. To preview a global reading, run `npm start -- --test "B站 233"`.
+For display names matching `bili_<digits>` or `<digits>_bili`, the plugin says “bili” followed by the last four digits, read one at a time. For example, `bili_1276872634578` is read as “bili 4 5 7 8”. Shorter numbers use all their digits, so `07_bili` is read as “bili 0 7”.
+
+Set `spokenName` to override a viewer’s default reading in every enabled event. Use the original display name for voice preferences and ignore lists. Language detection and the length limit apply to the resulting speech. Saving the file updates the readings for newly received messages. To preview a global reading, run `npm start -- --test "B站 233"`.
 
 ### Custom paths and migration
 
