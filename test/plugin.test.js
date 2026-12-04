@@ -55,6 +55,33 @@ test('combines separately detected name and body languages for each announcement
   }
 });
 
+test('reads numeric bili IDs in the default voice and selects the message voice from its content', async () => {
+  const catalog = createVoiceCatalog([
+    {name: 'Meijia', languageCode: 'zh_TW'}, {name: 'English', culture: 'en-US'}, {name: 'Kyoko', languageCode: 'ja_JP'},
+  ]);
+  const authorName = 'bili_123123';
+  const config = validateConfig({default: {voice: 'Meijia'}, users: {[authorName]: {voice: 'English'}}});
+  const chat = danmaku('Hello');
+  chat.data[2] = authorName;
+  const emoji = danmaku('🎉');
+  emoji.data[2] = '07_bili';
+  for (const [message, language, expected] of [
+    [{cmd: Command.ENTER, data: {authorName}}, undefined, [['bili 3 1 2 3进入了直播间', 'Meijia']]],
+    [emoji, undefined, [['bili 0 7说，🎉', 'Meijia']]],
+    [chat, 'en', [['bili 3 1 2 3', 'Meijia'], ['says, Hello', 'English']]],
+    [{cmd: Command.SUPER_CHAT, data: {authorName, price: 30, content: 'こんにちは'}}, 'ja',
+      [['bili 3 1 2 3', 'Meijia'], ['さんから30人民元のスーパーチャットです。こんにちは', 'Kyoko']]],
+  ]) {
+    const announcement = formatMessage(message, config);
+    assert.equal(announcement.language, language);
+    const calls = [];
+    await speakAnnouncement(announcement, {config, catalog, say: (text, {voice}) => calls.push([text, voice])});
+    assert.deepEqual(calls, expected);
+  }
+  const aliasConfig = validateConfig({users: {[authorName]: {spokenName: 'さくら'}}});
+  assert.equal(formatMessage(chat, aliasConfig).language, 'ja');
+});
+
 test('overrides individual global readings and takes the longest literal match in one pass', () => {
   const config = validateConfig({
     default: {replacements: {'233': '哈哈哈', 'B站': '哔哩哔哩', 'B站直播': '频道', '[doge]': '', x: '$&', y: 'x', GG: '胜利'}},

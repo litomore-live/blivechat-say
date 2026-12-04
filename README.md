@@ -178,6 +178,7 @@ The plugin detects the display name and the message body separately. It runs Fra
 | Example | What the listener hears |
 | --- | --- |
 | `Alice` sends `Hello` | The name and message are read in English. |
+| `bili_123123` sends `Hello` | The global default voice reads “bili 3 1 2 3”. The plugin skips language detection for the numeric ID and selects the message voice from “Hello”. The same rule applies to IDs such as `123123_bili`. A custom `spokenName` goes through normal name detection. |
 | `Alice` sends `你好`, or `小明` sends `Hello` | Both parts use Chinese. Mixing English with Japanese or Korean similarly selects Japanese or Korean. |
 | `小明` sends a Japanese message | A Chinese voice reads the name, then a Japanese voice reads the introduction and message when distinct matching voices are available. The same rule applies across Chinese, Japanese and Korean. |
 | `LitoMore` sends an Arabic message | The global default voice reads the Chinese introduction. An installed Arabic voice reads the body. If none is available, the default voice reads the whole announcement. |

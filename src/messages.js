@@ -50,10 +50,9 @@ const announcements = {
 
 const socialEvents = new Map([[Command.FOLLOW, 'follow'], [Command.ENTER, 'enter'], [Command.LIKE, 'like']]);
 
-function defaultSpokenName(author) {
-  const name = String(author ?? '');
-  const match = /^(?:bili_(\d+)|(\d+)_bili)$/u.exec(name);
-  if (!match) return name;
+function biliIdReading(author) {
+  const match = /^(?:bili_(\d+)|(\d+)_bili)$/u.exec(author);
+  if (!match) return undefined;
   const digits = match[1] ?? match[2];
   return `bili ${digits.slice(-4).split('').join(' ')}`;
 }
@@ -88,9 +87,10 @@ export function formatMessage(message, config) {
   if (!event || !config.events[event] || config.ignoredUsers.includes(author)) return null;
 
   const viewer = userSettings(config, author);
-  const spokenName = viewer?.spokenName ?? defaultSpokenName(author);
+  const idReading = viewer?.spokenName ? undefined : biliIdReading(author);
+  const spokenName = viewer?.spokenName ?? idReading ?? String(author ?? '');
   const nameText = cleanText(spokenName, config.maxLength);
-  const nameLanguage = detectLanguage(nameText, {isName: true});
+  const nameLanguage = idReading ? undefined : detectLanguage(nameText, {isName: true});
   if (content !== undefined) content = replaceContent(content, config.default.replacements, viewer?.replacements);
   const body = content && cleanText(content, config.maxLength);
   if (event === 'text' && !body) return null;
@@ -112,6 +112,8 @@ export function formatMessage(message, config) {
     // Chat and Super Chat end with {content}. Keep the whole introduction together.
     announcement.contentLanguage = contentLanguage;
     announcement.prefixPart = {text: render(template.slice(0, template.indexOf('{content}')))};
+  } else if (idReading) {
+    announcement.prefixPart = {text: contentLanguage ? nameText : text};
   } else if (nameLanguage && contentLanguage && nameLanguage !== contentLanguage &&
     nameLanguage !== 'en' && contentLanguage !== 'en' && announcements[nameLanguage] && announcements[contentLanguage]) {
     announcement.prefixPart = {text: nameText, language: nameLanguage};
