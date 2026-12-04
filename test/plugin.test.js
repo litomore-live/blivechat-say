@@ -31,6 +31,10 @@ test('combines separately detected name and body languages for each announcement
     ['Alice', '你好', 'zh', 'Alice说，你好'],
     ['Alice', 'こんにちは', 'ja', 'Aliceさんが言いました。こんにちは'],
     ['Alice_42', '🎉', 'en', 'Alice_42 says, 🎉'],
+    ['bili_1276872634578', '今天有123人', 'zh', 'bili 4 5 7 8说，今天有123人'],
+    ['10023_bili', '你好', 'zh', 'bili 0 0 2 3说，你好'],
+    ['bili_07', '你好', 'zh', 'bili 0 7说，你好'],
+    ['bili_123号', '你好', 'zh', 'bili_123号说，你好'],
     ['Привет', '你好', 'ru', 'Привет说，你好'],
   ]) {
     const message = danmaku(content);

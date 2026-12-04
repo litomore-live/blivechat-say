@@ -50,6 +50,14 @@ const announcements = {
 
 const socialEvents = new Map([[Command.FOLLOW, 'follow'], [Command.ENTER, 'enter'], [Command.LIKE, 'like']]);
 
+function defaultSpokenName(author) {
+  const name = String(author ?? '');
+  const match = /^(?:bili_(\d+)|(\d+)_bili)$/u.exec(name);
+  if (!match) return name;
+  const digits = match[1] ?? match[2];
+  return `bili ${digits.slice(-4).split('').join(' ')}`;
+}
+
 export function formatMessage(message, config) {
   if (!message || typeof message !== 'object' || message.extra?.isFromPlugin) return null;
   if (config.roomIds.length && !config.roomIds.includes(message.extra?.roomId)) return null;
@@ -80,8 +88,8 @@ export function formatMessage(message, config) {
   if (!event || !config.events[event] || config.ignoredUsers.includes(author)) return null;
 
   const viewer = userSettings(config, author);
-  const spokenName = viewer?.spokenName ?? author;
-  const nameText = cleanText(String(spokenName ?? ''), config.maxLength);
+  const spokenName = viewer?.spokenName ?? defaultSpokenName(author);
+  const nameText = cleanText(spokenName, config.maxLength);
   const nameLanguage = detectLanguage(nameText, {isName: true});
   if (content !== undefined) content = replaceContent(content, config.default.replacements, viewer?.replacements);
   const body = content && cleanText(content, config.maxLength);
