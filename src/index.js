@@ -25,10 +25,10 @@ async function configuredVoices(config) {
 async function main() {
   const {values} = parseArgs({options: {
     edge: {type: 'boolean'}, config: {type: 'string'}, voices: {type: 'boolean'}, test: {type: 'string'}, check: {type: 'boolean'},
-    'init-config': {type: 'boolean'}, 'migrate-state': {type: 'boolean'}, help: {type: 'boolean'},
+    'init-config': {type: 'boolean'}, 'migrate-state': {type: 'boolean'}, 'migrate-initial-voices': {type: 'boolean'}, help: {type: 'boolean'},
   }});
   if (values.help) {
-    console.log(`用法：node src/index.js [--config 文件] [--voices [--edge] | --test "你好" | --check | --init-config | --migrate-state]\n默认配置：${defaultConfigPath}`);
+    console.log(`用法：node src/index.js [--config 文件] [--voices [--edge] | --test "你好" | --check | --init-config | --migrate-state | --migrate-initial-voices]\n默认配置：${defaultConfigPath}`);
     return;
   }
   if (!['darwin', 'win32'].includes(process.platform)) throw new Error('仅支持 macOS 和 Windows');
@@ -43,9 +43,9 @@ async function main() {
     console.log(`配置已就绪：${path}`);
     return;
   }
-  if (values['migrate-state']) {
+  if (values['migrate-state'] || values['migrate-initial-voices']) {
     const state = openVoiceState(path);
-    try { console.log(JSON.stringify(state.migrate(), null, 2)); }
+    try { console.log(JSON.stringify(state.migrate({importInitialVoices: values['migrate-initial-voices']}), null, 2)); }
     finally { state.close(); }
     return;
   }

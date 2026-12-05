@@ -1,6 +1,6 @@
 import {stat} from 'node:fs/promises';
 import {loadConfig, userSettings, validateVoices} from './config.js';
-import {openVoiceState} from './voice-state.js';
+import {assertVoiceUnlocked, localDate, openVoiceState} from './voice-state.js';
 import {createVoiceCatalog} from './voice-selection.js';
 
 async function signature(path) {
@@ -11,11 +11,6 @@ async function signature(path) {
     if (error.code === 'ENOENT') return 'missing';
     throw error;
   }
-}
-
-function localDate(date) {
-  const pad = value => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export async function watchConfig({path, getVoices, intervalMs = 300, now = () => new Date(), onChange = () => {},
@@ -51,7 +46,7 @@ export async function watchConfig({path, getVoices, intervalMs = 300, now = () =
       if (closed) return;
       validateVoices(next, nextCatalog);
       if (await signature(path) !== current || closed) throw new Error('配置已变更，请重试');
-      state.resetLimits(nextRules);
+      state.syncRules(nextRules, localDate(now()));
       rules = nextRules;
       config = state.effectiveConfig(rules);
       catalog = nextCatalog;
@@ -70,6 +65,7 @@ export async function watchConfig({path, getVoices, intervalMs = 300, now = () =
     if (closed) throw new Error('配置已关闭');
     const byOwner = ownerRoomId !== undefined;
     if (byOwner && (!rules.ownerRoomId || ownerRoomId !== rules.ownerRoomId)) throw new Error('主播房间不匹配');
+    assertVoiceUnlocked(rules, author);
     let nextCatalog = catalog;
     if (!nextCatalog.has(voice) && voice.startsWith('edge:')) {
       const users = {...config.users, [author]: {...userSettings(config, author), voice}};

@@ -92,7 +92,7 @@ test('validates nested fields and installed names, identifiers and aliases', asy
     }
   }
   for (const invalid of [[], null, 42, {voice: 'Tingting'}, {default: []}, {default: {typo: 1}},
-    {users: []}, {users: {'小明': 'Meijia'}}, {users: {'小明': {}}}, {users: {'小明': {voice: ''}}},
+    {users: []}, {users: {'小明': 'Meijia'}}, {users: {'小明': {voice: ''}}},
     {users: {' ': {voice: 'Tingting'}}}, {users: {'小明': {voice: 'Tingting', rate: 10}}}]) {
     assert.throws(() => validateConfig(invalid));
   }
@@ -148,7 +148,7 @@ test('reloads atomic saves, caches speech lookups and retains the last valid who
   assert.equal(settings.config, good);
   await writeFile(path, '{}');
   await until(() => settings.config.default.voice === '');
-  assert.deepEqual(settings.config.users, {});
+  assert.equal(settings.config.users['小明'].voice, 'Tingting');
 });
 
 test('fails initial invalid configs and closes its watcher', async t => {
@@ -322,7 +322,7 @@ test('imports only tracked voices, preserves the original backup and retries wit
 
 test('independent connections share the quota and owner changes preserve the remaining allowance', async t => {
   const path = await fixture(t);
-  const raw = JSON.stringify({ownerRoomId: 123, default: {dailyVoiceChangeLimit: 1}, users: {Alice: {voice: 'Siri'}}});
+  const raw = JSON.stringify({ownerRoomId: 123, default: {dailyVoiceChangeLimit: 1}});
   await writeFile(path, raw);
   const open = () => watchConfig({path, getVoices: installedVoices, log() {}, intervalMs: 15});
   const first = await open();
@@ -333,10 +333,76 @@ test('independent connections share the quota and owner changes preserve the rem
   assert.match(results.find(result => result.status === 'rejected').reason.message, /上限/u);
   await assert.rejects(first.setUserVoice('Alice', 'Siri', 456), /房间/u);
   await first.setUserVoice('Alice', 'Siri', 123);
-  await until(() => second.config.users.Alice.voice === 'Siri' && second.config.users.Alice.voiceChangeUsage?.count === 1);
+  await until(() => second.config.users.Alice?.voice === 'Siri' && second.config.users.Alice.voiceChangeUsage?.count === 1);
   await assert.rejects(second.setUserVoice('Alice', 'Meijia'), /上限/u);
   await first.setUserVoice('New viewer', 'Siri', 123);
   assert.equal(first.config.users['New viewer'].voiceChangeUsage.count, 0);
   await second.setUserVoice('New viewer', 'Meijia');
   assert.equal(await readFile(path, 'utf8'), raw);
+});
+
+test('config locks sync validated voices, preserve usage and release on removal of just the voice field', async t => {
+  const path = await fixture(t);
+  const date = new Date(2026, 11, 5, 12);
+  const rules = {ownerRoomId: 123, users: {Alice: {spokenName: '小明', replacements: {GG: '好耶'}}}};
+  const save = () => writeFile(path, JSON.stringify(rules));
+  await save();
+  const settings = await watchConfig({path, getVoices: installedVoices, log() {}, now: () => date});
+  t.after(() => settings.close());
+  const state = openVoiceState(path);
+  t.after(() => state.close());
+  const stored = () => state.effectiveConfig(validateConfig({})).users;
+  await settings.setUserVoice('Alice', 'Tingting');
+  const usage = stored().Alice.voiceChangeUsage;
+  rules.users.Alice.voice = 'Meijia';
+  rules.users.Bob = {voice: 'Siri'};
+  await save();
+  await assert.rejects(settings.setUserVoice('Alice', 'Siri'), /配置锁定/u);
+  await assert.rejects(settings.setUserVoice('Alice', 'Tingting', 123), /配置锁定/u);
+  assert.equal(settings.config.users.Alice.voice, 'Meijia');
+  assert.equal(stored().Alice.voice, 'Meijia');
+  assert.deepEqual(stored().Alice.voiceChangeUsage, usage);
+  assert.equal(stored().Bob.voiceChangeUsage.count, 0);
+  rules.users.Alice.voice = 'Siri';
+  rules.users.Bob.voice = 'missing';
+  await save();
+  await assert.rejects(settings.setUserVoice('Alice', 'Tingting'), /不可用/u);
+  assert.equal(stored().Alice.voice, 'Meijia');
+  rules.users.Bob = {};
+  await save();
+  await assert.rejects(settings.setUserVoice('Alice', 'Tingting'), /配置锁定/u);
+  assert.equal(stored().Alice.voice, 'Siri');
+  delete rules.users.Alice.voice;
+  await save();
+  await assert.rejects(settings.setUserVoice('Alice', 'siri-id'), /已在使用/u);
+  assert.equal(stored().Alice.voice, 'Siri');
+  await settings.setUserVoice('Alice', 'Tingting');
+  await settings.setUserVoice('Bob', 'Meijia');
+  assert.equal(stored().Alice.voiceChangeUsage.count, usage.count + 1);
+  assert.deepEqual(settings.config.users.Alice.replacements, {GG: '好耶'});
+  assert.equal(settings.config.users.Alice.spokenName, '小明');
+  assert.deepEqual(JSON.parse(await readFile(path)), rules);
+});
+
+test('one-time initial voice import unlocks old preferences and keeps newer SQLite choices', async t => {
+  const path = await fixture(t);
+  await writeFile(path, '{}');
+  const settings = await watchConfig({path, getVoices: installedVoices, log() {}});
+  await settings.setUserVoice('Alice', 'Tingting');
+  const usage = settings.config.users.Alice.voiceChangeUsage;
+  settings.close();
+  const rules = {users: {Alice: {voice: 'Siri'}, Bob: {voice: 'Meijia', spokenName: '小明'}}};
+  const raw = JSON.stringify(rules);
+  await writeFile(path, raw);
+  const state = openVoiceState(path);
+  t.after(() => state.close());
+  const result = state.migrate({importInitialVoices: true});
+  assert.equal(result.migrated, 2);
+  assert.equal(await readFile(result.backup, 'utf8'), raw);
+  assert.deepEqual(JSON.parse(await readFile(path)), {users: {Bob: {spokenName: '小明'}}});
+  const {users} = state.effectiveConfig(await loadConfig(path));
+  assert.deepEqual(users.Alice, {voice: 'Tingting', voiceChangeUsage: usage});
+  assert.equal(users.Bob.voice, 'Meijia');
+  assert.equal(users.Bob.voiceChangeUsage.count, 0);
+  assert.equal(state.migrate({importInitialVoices: true}).migrated, 0);
 });

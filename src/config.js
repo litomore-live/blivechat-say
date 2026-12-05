@@ -75,8 +75,8 @@ export function validateConfig(input, platform = process.platform) {
   if (platform === 'darwin' && volume !== null) throw new Error('volume 仅支持 Windows；macOS 请调整系统音量');
   if (platform === 'win32' && audioDevice) throw new Error('audioDevice 仅支持 macOS');
   for (const [author, settings] of Object.entries(config.users)) {
-    if (!author.trim() || !isObject(settings) || !Object.keys(settings).length) {
-      throw new Error('users 中的用户名不能为空，每位用户至少需要一项设置');
+    if (!author.trim() || !isObject(settings)) {
+      throw new Error('users 中的用户名不能为空，每位用户的设置必须是对象');
     }
     for (const [key, value] of Object.entries(settings)) {
       const path = `users[${JSON.stringify(author)}].${key}`;
