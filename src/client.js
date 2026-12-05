@@ -1,5 +1,6 @@
 import WebSocket from 'ws';
-import {Command, formatMessage} from './messages.js';
+import {giftMode} from './config.js';
+import {Command, formatMessage, parseMessage} from './messages.js';
 
 const maxRetries = 8;
 
@@ -18,7 +19,38 @@ export function connectPlugin({port, token, config, getConfig = () => config, co
   let stopped = false;
   let heartbeat;
   let receiveTimeout;
+  const pendingGifts = new Map();
   const initTimeout = setTimeout(() => stop(new Error('等待 BLC_INIT 超时'), true), initTimeoutMs);
+
+  function enqueueGift(message, count, config, parsed) {
+    const announcement = formatMessage({...message, data: {...message.data, num: count}}, config, parsed);
+    if (announcement) queue.enqueue(announcement, {allowRepeat: true, repeatCount: announcement.repeatCount});
+  }
+
+  function flushGift(key) {
+    const {message, count, timer} = pendingGifts.get(key);
+    clearTimeout(timer);
+    pendingGifts.delete(key);
+    enqueueGift(message, count, getConfig());
+  }
+
+  function handleGift(message, parsed, config) {
+    const {data, extra} = message;
+    const quantity = typeof data.num === 'string' ? Number(data.num) : (data.num ?? 1);
+    if (!Number.isSafeInteger(quantity) || quantity < 1) return;
+    const room = extra?.roomId ?? extra?.roomKey;
+    const key = JSON.stringify([room, data.uid || '', data.authorName, data.giftId || 0, data.giftName, parsed.event]);
+    if (giftMode(config, data.giftName) === 'individual') {
+      if (pendingGifts.has(key)) flushGift(key);
+      enqueueGift(message, quantity, config, parsed);
+      return;
+    }
+    const previous = pendingGifts.get(key);
+    const count = (previous?.count ?? 0) + quantity;
+    clearTimeout(previous?.timer);
+    const timer = setTimeout(() => flushGift(key), config.giftMergeWindowSeconds * 1000);
+    pendingGifts.set(key, {message, count, timer});
+  }
 
   function stop(error, retryable = false) {
     if (stopped) return;
@@ -26,6 +58,8 @@ export function connectPlugin({port, token, config, getConfig = () => config, co
     clearTimeout(initTimeout);
     clearTimeout(receiveTimeout);
     clearInterval(heartbeat);
+    for (const {timer} of pendingGifts.values()) clearTimeout(timer);
+    pendingGifts.clear();
     socket.terminate();
     return Promise.resolve(queue.stop()).catch(cancelError => {
       error ??= cancelError;
@@ -64,11 +98,21 @@ export function connectPlugin({port, token, config, getConfig = () => config, co
     }
     if (message?.cmd === Command.ADMIN) {
       log(`请编辑 ${configPath}，保存后自动加载；followWebFallback 的修改需重启宿主`);
+      log('礼物播报设置 mergeGiftBursts：true 合并同种礼物连送，false 每个礼物感谢一次（送 3 个就读 3 遍）');
+      log('giftModes 可按礼物名指定 merged 或 individual；giftMergeWindowSeconds 设置合并等待秒数（默认 2）');
+      log('giftTemplates 可分别设置 merged 和 individual 感谢词，支持 {author}、{gift}、{num}。试听：npm start -- --test-gift 辣条 --author 小明 --count 3');
       return;
     }
-    const announcement = formatMessage(message, getConfig());
+    const config = getConfig();
+    const parsed = parseMessage(message, config);
+    if (!parsed) return;
+    if (message.cmd === Command.GIFT) {
+      handleGift(message, parsed, config);
+      return;
+    }
+    const announcement = formatMessage(message, config, parsed);
     if (announcement) {
-      queue.enqueue(announcement, {allowRepeat: message.cmd === Command.GIFT});
+      queue.enqueue(announcement);
       if ([Command.FOLLOW, Command.ENTER, Command.LIKE].includes(message.cmd)) {
         const label = {[Command.FOLLOW]: '关注', [Command.ENTER]: '进场', [Command.LIKE]: '点赞'}[message.cmd];
         socket.send(JSON.stringify({cmd: 30, data: {level: 20, msg: `${label}事件已接收并加入语音队列`}}));

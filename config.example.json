@@ -14,6 +14,10 @@
   "maxLength": 120,
   "roomIds": [],
   "followWebFallback": true,
+  "mergeGiftBursts": true,
+  "giftModes": {},
+  "giftMergeWindowSeconds": 2,
+  "giftTemplates": {},
   "events": {
     "text": true,
     "enter": true,

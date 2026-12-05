@@ -18,10 +18,10 @@ export class SpeechQueue {
     this.stopped = false;
   }
 
-  enqueue(announcement, {allowRepeat = false} = {}) {
+  enqueue(announcement, {allowRepeat = false, repeatCount = 1} = {}) {
     if (this.stopped || (!allowRepeat && isRepeat(announcement, this.pending.at(-1)))) return;
     if (this.pending.length >= this.maxQueueSize) this.pending.shift();
-    this.pending.push({...announcement, allowRepeat, createdAt: this.now()});
+    this.pending.push({...announcement, allowRepeat, repeatCount, createdAt: this.now()});
     void this.drain();
   }
 
@@ -37,7 +37,9 @@ export class SpeechQueue {
           const playback = sameChatSpeaker(item, this.lastSpoken)
             ? {...item, text: item.chat.body, language: item.chat.language, prefixPart: undefined}
             : item;
-          await this.speak(playback);
+          for (let i = 0; i < item.repeatCount && !this.stopped; i++) {
+            await this.speak(playback);
+          }
           this.lastSpoken = item;
         } catch (error) {
           if (!this.stopped) this.onError(error);

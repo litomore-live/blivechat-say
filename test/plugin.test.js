@@ -6,7 +6,7 @@ import {setImmediate as nextTurn} from 'node:timers/promises';
 import test from 'node:test';
 import WebSocket, {WebSocketServer} from 'ws';
 import {validateConfig, speechOptions} from '../src/config.js';
-import {Command, cleanText, formatMessage} from '../src/messages.js';
+import {Command, cleanText, formatMessage, previewGift} from '../src/messages.js';
 import {SpeechQueue} from '../src/queue.js';
 import {connectPlugin, maintainPluginConnection} from '../src/client.js';
 import {speakAnnouncement} from '../src/speech.js';
@@ -488,20 +488,128 @@ for (const [cmd, label, text] of [[Command.FOLLOW, '关注', '小明关注了直
 }
 
 test('preserves the author for SC, gifts and memberships when queuing speech', {timeout: 5000}, async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
   const {peer, received} = await mockConnection(t, {
-    heartbeatMs: 20,
     config: validateConfig({events: {paidGift: true, member: true}}),
   });
   peer.send(JSON.stringify({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}}));
   peer.send(JSON.stringify({cmd: Command.SUPER_CHAT, data: {authorName: '小红', content: '加油', price: 30}}));
   peer.send(JSON.stringify({cmd: Command.GIFT, data: {authorName: '小绿', giftName: '礼物', totalCoin: 1000}}));
   peer.send(JSON.stringify({cmd: Command.MEMBER, data: {authorName: '小蓝', privilegeType: 3}}));
-  await once(peer, 'message');
+  await nextTurn();
+  t.mock.timers.tick(2000);
   assert.deepEqual(received, [
     {text: '小红发送了30元的醒目留言，加油', author: '小红'},
-    {text: '小绿赠送了1个礼物', author: '小绿'},
     {text: '小蓝开通了舰长', author: '小蓝'},
+    {text: '小绿赠送了1个礼物', author: '小绿'},
   ]);
+});
+
+test('totals each gift burst independently until the sender pauses', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {peer, client, received} = await mockConnection(t, {
+    config: validateConfig({events: {paidGift: true}}),
+  });
+  peer.send(JSON.stringify({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}}));
+  function gift(num, overrides = {}, roomId = 123) {
+    peer.send(JSON.stringify({cmd: Command.GIFT, extra: {roomId},
+      data: {uid: '1', authorName: '小明', giftName: '辣条', totalCoin: 100, num, ...overrides}}));
+  }
+  gift(2);
+  gift(4, {uid: '2'});
+  gift(5, {giftName: '花'});
+  gift(6, {}, 456);
+  await nextTurn();
+  t.mock.timers.tick(1500);
+  gift(8);
+  gift(99, {totalCoin: 0});
+  await nextTurn();
+  t.mock.timers.tick(1999);
+  assert.deepEqual(received.map(item => item.text).sort(), [
+    '小明赠送了4个辣条', '小明赠送了5个花', '小明赠送了6个辣条',
+  ]);
+  t.mock.timers.tick(1);
+  assert.equal(received[3].text, '小明赠送了10个辣条');
+  gift(1);
+  await nextTurn();
+  t.mock.timers.tick(2000);
+  assert.equal(received[4].text, '小明赠送了1个辣条');
+  gift(3);
+  await nextTurn();
+  await client.stop();
+  t.mock.timers.tick(2000);
+  assert.equal(received.length, 5);
+});
+
+test('switches gift modes live and thanks each individual gift in a multi-gift event', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let config = validateConfig({events: {paidGift: true}});
+  const spoken = [];
+  const queue = new SpeechQueue({...config, speak: item => spoken.push(item.text), cancel: () => {}});
+  const {peer} = await mockConnection(t, {getConfig: () => config, queue});
+  peer.send(JSON.stringify({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}}));
+  function sendGift(num) {
+    peer.send(JSON.stringify({cmd: Command.GIFT, data: {authorName: '小明', giftName: '辣条', num, totalCoin: 100}}));
+  }
+  sendGift(2);
+  sendGift(3);
+  await nextTurn();
+  assert.deepEqual(spoken, []);
+  config = validateConfig({...config, mergeGiftBursts: false});
+  sendGift(1);
+  await nextTurn();
+  const thanks = '谢谢小明送的1个辣条';
+  assert.deepEqual(spoken, Array(6).fill(thanks));
+  sendGift(3);
+  await nextTurn();
+  assert.deepEqual(spoken.slice(6), [thanks, thanks, thanks]);
+  config = validateConfig({...config, mergeGiftBursts: true});
+  sendGift(3);
+  sendGift(3);
+  await nextTurn();
+  assert.equal(spoken.length, 9);
+  t.mock.timers.tick(2000);
+  assert.deepEqual(spoken.slice(9), ['小明赠送了6个辣条']);
+});
+
+test('uses per-gift modes, templates and a sliding custom window in live speech and preview', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const config = validateConfig({mergeGiftBursts: false, giftModes: {'辣条': 'merged'},
+    giftMergeWindowSeconds: 4, events: {freeGift: true}, users: {Alice: {spokenName: '小明', voice: '中文'}},
+    giftTemplates: {merged: '谢谢{author}送来的{num}个{gift}', individual: '谢谢{author}的{gift}'}});
+  const catalog = createVoiceCatalog([{name: '中文', languageCode: 'zh_CN'}]);
+  const spoken = [];
+  const speech = {config, catalog, say: (text, {voice}) => spoken.push([text, voice])};
+  const queue = new SpeechQueue({...config, cancel: () => {}, speak: item => speakAnnouncement(item, speech)});
+  const {peer} = await mockConnection(t, {config, queue});
+  peer.send(JSON.stringify({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}}));
+  const send = (giftName, num) => peer.send(JSON.stringify({cmd: Command.GIFT, data: {authorName: 'Alice', giftName, num}}));
+  send('辣条', 2);
+  await nextTurn();
+  t.mock.timers.tick(3000);
+  send('辣条', 1);
+  send('花', 3);
+  await nextTurn();
+  t.mock.timers.tick(3999);
+  assert.deepEqual(spoken, Array(3).fill(['谢谢小明的花', '中文']));
+  t.mock.timers.tick(1);
+  assert.deepEqual(spoken[3], ['谢谢小明送来的3个辣条', '中文']);
+  for (const [name, count] of [['花', 3], ['辣条', 1]]) {
+    const preview = previewGift(config, name, 'Alice', '3');
+    assert.equal(preview.repeatCount, count);
+    await speakAnnouncement(preview, speech);
+    assert.deepEqual(spoken.at(-1), spoken[name === '花' ? 0 : 3]);
+  }
+});
+
+test('manual gift preview works before enabling live gift events and checks its inputs', () => {
+  const config = validateConfig({giftModes: {'辣条': 'individual'}});
+  assert.equal(previewGift(config, '辣条').repeatCount, 3);
+  assert.equal(previewGift(config, '辣条').text, '谢谢小明送的1个辣条');
+  for (const count of ['', '-1', '1.5', 'many']) {
+    assert.throws(() => previewGift(config, '辣条', '小明', count), /--count/u);
+  }
+  assert.throws(() => previewGift(config, ' '), /不能为空/u);
 });
 
 test('terminates when INIT or server heartbeat is missing', {timeout: 5000}, async t => {

@@ -26,7 +26,7 @@ export function validateConfig(input, platform = process.platform) {
   for (const key of Object.keys(settings)) {
     if (!Object.hasOwn(defaults, key)) throw new Error(`未知配置项：${key}`);
   }
-  for (const key of ['default', 'users', 'templates', 'events']) {
+  for (const key of ['default', 'users', 'templates', 'events', 'giftModes', 'giftTemplates']) {
     if (input[key] !== undefined && !isObject(input[key])) throw new Error(`${key} 必须是对象`);
   }
   const events = {...defaults.events};
@@ -44,6 +44,22 @@ export function validateConfig(input, platform = process.platform) {
   }
   validateReplacements(config.default.replacements, 'default.replacements');
   if (typeof config.followWebFallback !== 'boolean') throw new Error('followWebFallback 必须是布尔值');
+  if (typeof config.mergeGiftBursts !== 'boolean') throw new Error('mergeGiftBursts 必须是布尔值');
+  const windowMs = config.giftMergeWindowSeconds * 1000;
+  if (!Number.isFinite(config.giftMergeWindowSeconds) || windowMs < 1 || windowMs > 2 ** 31 - 1) {
+    throw new Error('giftMergeWindowSeconds 必须是 0.001 至 2147483.647 之间的秒数');
+  }
+  for (const [gift, mode] of Object.entries(config.giftModes)) {
+    if (!gift.trim() || !['merged', 'individual'].includes(mode)) {
+      throw new Error('giftModes 需要礼物名称，模式可选 merged 或 individual');
+    }
+  }
+  for (const [mode, template] of Object.entries(config.giftTemplates)) {
+    if (!['merged', 'individual'].includes(mode) || typeof template !== 'string' || !template.trim()
+      || /[{}]/u.test(template.replace(/\{(?:author|gift|num)\}/gu, ''))) {
+      throw new Error('giftTemplates 的 merged 或 individual 需要非空文案，可用占位符 {author}、{gift}、{num}');
+    }
+  }
   for (const key of ['ignoredUsers', 'ignoredEnterUsers']) {
     if (!Array.isArray(config[key]) || !config[key].every(name => typeof name === 'string' && name.trim())) {
       throw new Error(`${key} 必须是非空用户名组成的数组`);
@@ -92,6 +108,11 @@ export function validateVoices(config, catalog) {
 
 export function userSettings(config, author) {
   if (typeof author === 'string' && Object.hasOwn(config.users, author)) return config.users[author];
+}
+
+export function giftMode(config, name) {
+  if (typeof name === 'string' && Object.hasOwn(config.giftModes, name)) return config.giftModes[name];
+  return config.mergeGiftBursts ? 'merged' : 'individual';
 }
 
 export function preferredVoice(config, author) {

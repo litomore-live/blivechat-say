@@ -24,6 +24,24 @@ test('reads legacy templates only as event switches and honors explicit event se
   assert.throws(() => validateConfig({events: {unknown: false}}));
 });
 
+test('defaults to merging gift bursts and accepts a boolean override', () => {
+  assert.equal(validateConfig({}).mergeGiftBursts, true);
+  assert.equal(validateConfig({mergeGiftBursts: false}).mergeGiftBursts, false);
+  assert.throws(() => validateConfig({mergeGiftBursts: 'false'}), /mergeGiftBursts/u);
+});
+
+test('validates per-gift modes, merge window and template placeholders', () => {
+  for (const value of [0, -1, null, '2', 2147484]) {
+    assert.throws(() => validateConfig({giftMergeWindowSeconds: value}), /giftMergeWindowSeconds/u);
+  }
+  for (const giftModes of [[], null, {'辣条': 'group'}, {' ': 'individual'}]) {
+    assert.throws(() => validateConfig({giftModes}), /giftModes/u);
+  }
+  for (const giftTemplates of [{merged: '{amount}'}, {individual: ' '}, {merged: '{num'}, {both: '谢谢'}]) {
+    assert.throws(() => validateConfig({giftTemplates}), /giftTemplates/u);
+  }
+});
+
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'blivechat-say-config-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
