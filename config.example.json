@@ -1,6 +1,7 @@
 {
   "default": {
     "voice": "",
+    "dailyVoiceChangeLimit": 3,
     "rate": null,
     "audioDevice": "",
     "volume": null,
@@ -13,6 +14,7 @@
   "maxAgeSeconds": 30,
   "maxLength": 120,
   "roomIds": [],
+  "ownerRoomId": null,
   "followWebFallback": true,
   "events": {
     "text": true,

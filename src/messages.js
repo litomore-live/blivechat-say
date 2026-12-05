@@ -86,6 +86,23 @@ export function formatMessage(message, config) {
   }
   if (!event || !config.events[event] || config.ignoredUsers.includes(author)) return null;
 
+  if (event === 'text') {
+    const command = /^\/voice(?:\s+([\s\S]*))?$/u.exec(content.trim());
+    if (command) {
+      if (typeof author !== 'string' || !author.trim()) return null;
+      const request = command[1] ?? '';
+      if (request.startsWith('@')) {
+        if (data[3] !== 3 || !config.ownerRoomId || message.extra?.roomId !== config.ownerRoomId) return null;
+        const match = /^@(?:"([^"]+)"|([^"\s]+))\s+(.+)$/u.exec(request);
+        if (!match) return null;
+        const target = match[1] ?? match[2];
+        if (!target.trim()) return null;
+        return {author: target, voiceRequest: match[3], ownerRoomId: config.ownerRoomId};
+      }
+      return {author, voiceRequest: request};
+    }
+  }
+
   const viewer = userSettings(config, author);
   const idReading = viewer?.spokenName ? undefined : biliIdReading(author);
   const spokenName = viewer?.spokenName ?? idReading ?? String(author ?? '');
@@ -119,4 +136,9 @@ export function formatMessage(message, config) {
     announcement.prefixPart = {text: nameText, language: nameLanguage};
   }
   return announcement;
+}
+
+export function voiceChangeAnnouncement(author, voice, displayName, config) {
+  const name = userSettings(config, author)?.spokenName ?? biliIdReading(author) ?? author;
+  return {author, voice, text: cleanText(`${name}换成了${displayName}的声音`, config.maxLength)};
 }

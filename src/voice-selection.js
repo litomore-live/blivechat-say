@@ -61,6 +61,7 @@ export function createVoiceCatalog(voices) {
   const source = preferred => preferred?.startsWith('edge:') ? edge : local;
   return {
     has: key => source(key).has(key),
+    get: key => source(key).get(key),
     match: (language, preferred) => source(preferred).match(language),
     select: (preferred, language, fallback) => source(preferred).select(preferred, language, fallback),
   };
@@ -68,7 +69,7 @@ export function createVoiceCatalog(voices) {
 
 function indexVoices(voices) {
   const available = voices.filter(voice => voice.enabled !== false);
-  const languages = new Map();
+  const byKey = new Map();
   const byLocale = new Map();
   const byLanguage = new Map();
   const localeOf = voice => normalize(voice.languageCode ?? voice.culture ?? voice.language);
@@ -76,9 +77,8 @@ function indexVoices(voices) {
   // Match the speech backend's identifier, name, alias precedence and first matching row.
   for (const keys of [v => [v.identifier], v => [v.name], v => v.aliases ?? []]) {
     for (const voice of available) {
-      const language = standardLocale(localeOf(voice))?.split('-')[0];
       for (const key of keys(voice)) {
-        if (key && !languages.has(key)) languages.set(key, language);
+        if (key && !byKey.has(key)) byKey.set(key, voice);
       }
     }
   }
@@ -103,13 +103,15 @@ function indexVoices(voices) {
   }
 
   return {
-    has: key => languages.has(key),
+    has: key => byKey.has(key),
+    get: key => byKey.get(key),
     match,
     select(preferred, detectedCode, defaultVoice = preferred) {
       const code = standardLocale(normalize(detectedCode));
       const language = code?.split('-')[0];
       if (language && !supportedLanguages.has(language)) return defaultVoice;
-      const preferredLanguage = languages.get(preferred);
+      const voice = byKey.get(preferred);
+      const preferredLanguage = voice && standardLocale(localeOf(voice))?.split('-')[0];
       if (!language || (preferred && !preferredLanguage) || preferredLanguage === language) return preferred;
       return match(detectedCode) ?? preferred;
     },

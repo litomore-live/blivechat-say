@@ -6,6 +6,7 @@ import {setImmediate as nextTurn, setTimeout as delay} from 'node:timers/promise
 import test from 'node:test';
 import {configPath, initializeConfig, loadConfig, speechOptions, validateConfig, validateVoices} from '../src/config.js';
 import {watchConfig} from '../src/watch-config.js';
+import {openVoiceState} from '../src/voice-state.js';
 import {SpeechQueue} from '../src/queue.js';
 import {createVoiceCatalog} from '../src/voice-selection.js';
 
@@ -158,6 +159,101 @@ test('fails initial invalid configs and closes its watcher', async t => {
   await assert.rejects(watchConfig({path, getVoices: installedVoices}), /不可用/u);
 });
 
+test('voice changes persist separately, preserve JSON edits and count successful changes by local day', async t => {
+  const path = await fixture(t);
+  const viewer = {spokenName: '小明', replacements: {GG: '好耶'}};
+  const original = {templates: {like: ''}, default: {dailyVoiceChangeLimit: 2}, users: {Alice: viewer}};
+  await writeFile(path, JSON.stringify(original));
+  let date = new Date(2026, 11, 5, 23, 59);
+  const open = () => watchConfig({path, now: () => date, getVoices: installedVoices, log() {}, intervalMs: 60_000});
+  let settings = await open();
+  t.after(() => settings.close());
+  // Include an editor save that the poller has not seen yet.
+  original.maxLength = 84;
+  await writeFile(path, JSON.stringify(original));
+  await Promise.all([settings.setUserVoice('Alice', 'siri-id'), settings.setUserVoice('__proto__', 'Meijia')]);
+  await assert.rejects(settings.setUserVoice('Alice', 'Siri'), /已在使用/u);
+  await assert.rejects(settings.setUserVoice('Alice', 'missing'), /不可用/u);
+  const disk = JSON.parse(await readFile(path, 'utf8'));
+  assert.deepEqual(disk, original);
+  assert.equal(settings.config.users.__proto__.voice, 'Meijia');
+  assert.deepEqual(settings.config.users.Alice, {...viewer, voice: 'siri-id',
+    voiceChangeUsage: {date: '2026-12-05', count: 1, limit: 2, inherited: true}});
+  settings.close();
+  settings = await open();
+  const changes = await Promise.allSettled(['Tingting', 'Meijia'].map(voice => settings.setUserVoice('Alice', voice)));
+  assert.equal(changes[0].status, 'fulfilled');
+  assert.match(changes[1].reason.message, /上限/u);
+  assert.equal(settings.config.users.Alice.voice, 'Tingting');
+  date = new Date(2026, 11, 6, 0, 0);
+  await settings.setUserVoice('Alice', 'Meijia');
+  assert.deepEqual(settings.config.users.Alice.voiceChangeUsage, {date: '2026-12-06', count: 1, limit: 2, inherited: true});
+});
+
+test('editing an effective voice limit resets usage even if the limit is changed back before the next command', async t => {
+  const path = await fixture(t);
+  await writeFile(path, JSON.stringify({users: {Bob: {dailyVoiceChangeLimit: 1}}}));
+  const settings = await watchConfig({path, getVoices: installedVoices, intervalMs: 10, log() {}});
+  t.after(() => settings.close());
+  await settings.setUserVoice('Alice', 'Meijia');
+  await settings.setUserVoice('Bob', 'Siri');
+  await assert.rejects(settings.setUserVoice('Bob', 'Meijia'), /上限/u);
+  async function edit(change) {
+    const input = JSON.parse(await readFile(path, 'utf8'));
+    change(input);
+    await writeFile(path + '.edit', JSON.stringify(input));
+    await rename(path + '.edit', path);
+  }
+  await edit(input => { input.users.Alice = {dailyVoiceChangeLimit: 3}; });
+  await until(() => settings.config.users.Alice.voiceChangeUsage.count === 0);
+  await settings.setUserVoice('Alice', 'Siri');
+  await edit(input => {
+    delete input.users.Alice;
+    input.default = {dailyVoiceChangeLimit: 0};
+  });
+  await until(() => settings.config.default.dailyVoiceChangeLimit === 0);
+  assert.equal(settings.config.users.Alice.voiceChangeUsage.count, 0);
+  assert.equal(settings.config.users.Bob.voiceChangeUsage.count, 1);
+  await assert.rejects(settings.setUserVoice('Alice', 'Tingting'), /上限/u);
+  await edit(input => { input.users.Bob.dailyVoiceChangeLimit = 2; });
+  await until(() => settings.config.users.Bob.voiceChangeUsage.count === 0);
+  await edit(input => { input.users.Bob.dailyVoiceChangeLimit = 1; });
+  await settings.setUserVoice('Bob', 'Meijia');
+  assert.equal(settings.config.users.Bob.voiceChangeUsage.count, 1);
+  await edit(input => { delete input.users.Bob; });
+  await until(() => settings.config.users.Bob.voiceChangeUsage.limit === 0);
+  assert.equal(settings.config.users.Bob.voiceChangeUsage.count, 0);
+  assert.deepEqual((await loadConfig(path)).users, {});
+});
+
+test('validates default and viewer limits and leaves newer edits intact during Edge voice discovery', async t => {
+  assert.equal(validateConfig({}).default.dailyVoiceChangeLimit, 3);
+  for (const limit of [-1, 1.5, '2', null]) {
+    assert.throws(() => validateConfig({default: {dailyVoiceChangeLimit: limit}}), /dailyVoiceChangeLimit/u);
+    assert.throws(() => validateConfig({users: {Alice: {dailyVoiceChangeLimit: limit}}}), /dailyVoiceChangeLimit/u);
+  }
+  const path = await fixture(t);
+  await writeFile(path, '{}');
+  const edge = 'edge:zh-CN-XiaoxiaoNeural';
+  const listing = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const settings = await watchConfig({path, intervalMs: 60_000, log() {}, getVoices: async config => {
+    if (!config.users.Alice?.voice) return [];
+    listing.resolve();
+    await resume.promise;
+    return [{name: edge, displayName: '晓晓', engine: 'edge'}];
+  }});
+  t.after(() => settings.close());
+  const updating = settings.setUserVoice('Alice', edge);
+  await listing.promise;
+  await writeFile(path, '{"maxLength":42}');
+  resume.resolve();
+  await assert.rejects(updating, /配置已变更/u);
+  assert.equal(await readFile(path, 'utf8'), '{"maxLength":42}');
+  assert.equal(await settings.setUserVoice('Alice', edge), '晓晓');
+  assert.equal(settings.config.users.Alice.voiceChangeUsage.count, 1);
+});
+
 test('queued authors use the latest default and user voices while current speech continues', async t => {
   const path = await fixture(t);
   await writeFile(path, JSON.stringify(input()));
@@ -200,4 +296,47 @@ test('closing the watcher prevents an in-flight reload from applying', async t =
   release();
   await nextTurn();
   assert.equal(settings.config.default.voice, '');
+});
+
+test('imports only tracked voices, preserves the original backup and retries without overwriting live choices', async t => {
+  const path = await fixture(t);
+  const usage = {date: '2026-12-05', count: 2, limit: 3, inherited: true};
+  const raw = JSON.stringify({users: {Alice: {voice: 'Meijia', spokenName: '小明', voiceChangeUsage: usage},
+    Bob: {voice: 'Siri'}, ['__proto__']: {voice: 'Siri', voiceChangeUsage: usage}}});
+  await writeFile(path, raw);
+  const state = openVoiceState(path);
+  t.after(() => state.close());
+  const first = state.migrate();
+  assert.equal(first.migrated, 2);
+  assert.equal(await readFile(first.backup, 'utf8'), raw);
+  assert.deepEqual(JSON.parse(await readFile(path)), {users: {Alice: {spokenName: '小明'}, Bob: {voice: 'Siri'}}});
+  const rules = await loadConfig(path);
+  assert.deepEqual(state.effectiveConfig(rules).users.Alice, {spokenName: '小明', voice: 'Meijia', voiceChangeUsage: usage});
+  state.changeVoice('Alice', 'Tingting', {rules, date: usage.date, catalog: createVoiceCatalog(await installedVoices())});
+  await writeFile(path, raw);
+  state.migrate();
+  assert.equal(state.effectiveConfig(rules).users.Alice.voice, 'Tingting');
+  assert.equal(state.effectiveConfig(rules).users.Alice.voiceChangeUsage.count, 3);
+  assert.equal(state.migrate().migrated, 0);
+});
+
+test('independent connections share the quota and owner changes preserve the remaining allowance', async t => {
+  const path = await fixture(t);
+  const raw = JSON.stringify({ownerRoomId: 123, default: {dailyVoiceChangeLimit: 1}, users: {Alice: {voice: 'Siri'}}});
+  await writeFile(path, raw);
+  const open = () => watchConfig({path, getVoices: installedVoices, log() {}, intervalMs: 15});
+  const first = await open();
+  const second = await open();
+  t.after(() => { first.close(); second.close(); });
+  const results = await Promise.allSettled([first.setUserVoice('Alice', 'Meijia'), second.setUserVoice('Alice', 'Tingting')]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.match(results.find(result => result.status === 'rejected').reason.message, /上限/u);
+  await assert.rejects(first.setUserVoice('Alice', 'Siri', 456), /房间/u);
+  await first.setUserVoice('Alice', 'Siri', 123);
+  await until(() => second.config.users.Alice.voice === 'Siri' && second.config.users.Alice.voiceChangeUsage?.count === 1);
+  await assert.rejects(second.setUserVoice('Alice', 'Meijia'), /上限/u);
+  await first.setUserVoice('New viewer', 'Siri', 123);
+  assert.equal(first.config.users['New viewer'].voiceChangeUsage.count, 0);
+  await second.setUserVoice('New viewer', 'Meijia');
+  assert.equal(await readFile(path, 'utf8'), raw);
 });

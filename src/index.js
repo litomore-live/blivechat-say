@@ -1,28 +1,34 @@
 import {parseArgs} from 'node:util';
 import {resolve} from 'node:path';
 import * as voices from '../../voices/src/index.js';
-import {defaultConfigPath, initializeConfig, loadConfig, validateVoices} from './config.js';
+import pickerVoices from '../../voices/voices.json' with {type: 'json'};
+import {createPickerCatalog} from '../../voices/src/picker-names.js';
+import {defaultConfigPath, initializeConfig} from './config.js';
+import {openVoiceState} from './voice-state.js';
 import {watchConfig} from './watch-config.js';
 import {cleanText, replaceContent} from './messages.js';
 import {SpeechQueue} from './queue.js';
 import {maintainPluginConnection} from './client.js';
-import {createVoiceCatalog, detectLanguage} from './voice-selection.js';
+import {detectLanguage} from './voice-selection.js';
 import {speakAnnouncement} from './speech.js';
 
 const {say, saySegments, getVoices, killRunningSay} = voices;
 
-function configuredVoices(config) {
+const picker = createPickerCatalog(pickerVoices);
+
+async function configuredVoices(config) {
   const includeEdge = [config.default, ...Object.values(config.users)].some(settings => settings.voice?.startsWith('edge:'));
-  return getVoices({source: includeEdge ? 'all' : 'native'});
+  const available = await getVoices({source: includeEdge ? 'all' : 'native'});
+  return available.map(voice => ({...voice, displayName: picker.displayName(voice.identifier ?? voice.name) ?? voice.name}));
 }
 
 async function main() {
   const {values} = parseArgs({options: {
     edge: {type: 'boolean'}, config: {type: 'string'}, voices: {type: 'boolean'}, test: {type: 'string'}, check: {type: 'boolean'},
-    'init-config': {type: 'boolean'}, help: {type: 'boolean'},
+    'init-config': {type: 'boolean'}, 'migrate-state': {type: 'boolean'}, help: {type: 'boolean'},
   }});
   if (values.help) {
-    console.log(`用法：node src/index.js [--config 文件] [--voices [--edge] | --test "你好" | --check | --init-config]\n默认配置：${defaultConfigPath}`);
+    console.log(`用法：node src/index.js [--config 文件] [--voices [--edge] | --test "你好" | --check | --init-config | --migrate-state]\n默认配置：${defaultConfigPath}`);
     return;
   }
   if (!['darwin', 'win32'].includes(process.platform)) throw new Error('仅支持 macOS 和 Windows');
@@ -37,10 +43,16 @@ async function main() {
     console.log(`配置已就绪：${path}`);
     return;
   }
+  if (values['migrate-state']) {
+    const state = openVoiceState(path);
+    try { console.log(JSON.stringify(state.migrate(), null, 2)); }
+    finally { state.close(); }
+    return;
+  }
   if (values.check || values.test !== undefined) {
-    const config = await loadConfig(path);
-    const catalog = createVoiceCatalog(await configuredVoices(config));
-    validateVoices(config, catalog);
+    const settings = await watchConfig({path, getVoices: configuredVoices});
+    const {config, catalog} = settings;
+    settings.close();
     if (values.check) {
       console.log(`配置检查通过：${path}`);
       return;
@@ -78,6 +90,7 @@ async function main() {
   try {
     client = maintainPluginConnection({
       port: process.env.BLC_PORT, token: process.env.BLC_TOKEN, getConfig: () => settings.config, configPath: path, createQueue,
+      resolveVoice: picker.resolve, setUserVoice: settings.setUserVoice,
       onStop: error => {
         settings.close();
         if (error) console.error(error.message);

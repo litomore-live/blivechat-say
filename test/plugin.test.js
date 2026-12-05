@@ -450,6 +450,51 @@ test('rejects an incompatible SDK before reading messages', {timeout: 5000}, asy
   assert.deepEqual(received, []);
 });
 
+test('handles viewer voice commands in chat order and announces only saved changes', {timeout: 5000}, async t => {
+  const voice = 'Siri Voice 2 (zh-CN)';
+  const config = validateConfig({default: {replacements: {Siri: '替换'}},
+    users: {'小明': {spokenName: '明明'}}, ignoredUsers: ['忽略'], roomIds: [123]});
+  const start = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const calls = [];
+  const queued = [];
+  const {peer} = await mockConnection(t, {config,
+    queue: {enqueue: announcement => queued.push(announcement), stop() {}},
+    resolveVoice: name => name === 'siri 2 普通话' ? voice : name,
+    setUserVoice: async (author, id) => {
+      calls.push([author, id]);
+      if (id !== voice) throw new Error('无效的音色');
+      start.resolve();
+      await finish.promise;
+      return 'Siri 2 普通话';
+    },
+  });
+  const send = message => peer.send(JSON.stringify(message));
+  const chat = text => danmaku(text, {roomId: 123});
+  send({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}});
+  send(danmaku('/voice ignored', {roomId: 456}));
+  send(danmaku('/voice ignored', {roomId: 123, isFromPlugin: true}));
+  for (const author of [undefined, '', '忽略']) {
+    const ignored = chat('/voice ignored');
+    ignored.data[2] = author;
+    send(ignored);
+  }
+  send(chat('/voice'));
+  send(chat('/voice missing'));
+  send(chat('  /voice   siri 2 普通话  '));
+  send(chat('你好'));
+  send({cmd: Command.LIKE, data: {authorName: '小明'}, extra: {roomId: 123}});
+  await start.promise;
+  assert.deepEqual(queued, []);
+  assert.deepEqual(calls, [['小明', 'missing'], ['小明', voice]]);
+  finish.resolve();
+  await once(peer, 'message');
+  assert.deepEqual(queued.map(item => item.text), ['明明换成了Siri 2 普通话的声音', '明明说，你好', '明明点赞了直播间']);
+  assert.equal(queued[0].voice, voice);
+  assert.equal(formatMessage(chat('/voiceover'), config).chat.body, '/voiceover');
+  assert.equal(formatMessage(chat('/voice ' + voice), validateConfig({events: {text: false}})), null);
+});
+
 test('uses the resolved announcement language and the global fallback at playback', {timeout: 5000}, async t => {
   const catalog = createVoiceCatalog([
     {name: '中文', languageCode: 'zh_CN'}, {name: '日本語', languageCode: 'ja_JP'}, {name: '한국어', culture: 'ko-KR'},
@@ -597,4 +642,24 @@ test('queues entries with the author voice and observes updated event switches a
     {text: '小明进入了直播间', author: '小明'},
     {text: '小明点赞了直播间', author: '小明'},
   ]);
+});
+
+test('only the configured room owner can target a viewer by exact or quoted name', () => {
+  const config = validateConfig({ownerRoomId: 123});
+  const message = danmaku('/voice @"User Name" Siri 2 粤语', {roomId: 123});
+  for (const role of [0, 1, 2, '3']) {
+    message.data[3] = role;
+    assert.equal(formatMessage(message, config), null);
+  }
+  message.data[3] = 3;
+  assert.equal(formatMessage(message, validateConfig({})), null);
+  assert.equal(formatMessage({...message, extra: {roomId: 456}}, config), null);
+  assert.equal(formatMessage({...message, extra: {roomId: 123, isFromPlugin: true}}, config), null);
+  assert.deepEqual(formatMessage(message, config), {author: 'User Name', voiceRequest: 'Siri 2 粤语', ownerRoomId: 123});
+  message.data[4] = '/voice @小明 彬彬';
+  assert.deepEqual(formatMessage(message, config), {author: '小明', voiceRequest: '彬彬', ownerRoomId: 123});
+  for (const malformed of ['/voice @小明', '/voice @"小 明 彬彬', '/voice @"" 彬彬']) {
+    message.data[4] = malformed;
+    assert.equal(formatMessage(message, config), null);
+  }
 });

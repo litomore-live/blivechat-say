@@ -1,6 +1,9 @@
 node_modules/
 config.json
 user-voices.json
+*.sqlite3
+*.sqlite3-*
+*.before-sqlite-*.bak
 .DS_Store
 bridge/runtime-status.json
 bridge/runtime-status.tmp

@@ -12,6 +12,11 @@ export const defaultConfigPath = configPath();
 const defaults = JSON.parse(await readFile(new URL('../config.example.json', import.meta.url), 'utf8'));
 const speechKeys = ['voice', 'rate', 'audioDevice', 'volume'];
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const nonnegativeInteger = value => Number.isSafeInteger(value) && value >= 0;
+
+function validateVoiceLimit(limit, path) {
+  if (!nonnegativeInteger(limit)) throw new Error(`${path} 必须是非负整数`);
+}
 
 function validateReplacements(value, path) {
   if (!isObject(value) || Object.entries(value).some(([key, reading]) => !key.length || typeof reading !== 'string')) {
@@ -43,6 +48,7 @@ export function validateConfig(input, platform = process.platform) {
     if (!Object.hasOwn(defaults.default, key)) throw new Error(`未知默认配置项：${key}`);
   }
   validateReplacements(config.default.replacements, 'default.replacements');
+  validateVoiceLimit(config.default.dailyVoiceChangeLimit, 'default.dailyVoiceChangeLimit');
   if (typeof config.followWebFallback !== 'boolean') throw new Error('followWebFallback 必须是布尔值');
   for (const key of ['ignoredUsers', 'ignoredEnterUsers']) {
     if (!Array.isArray(config[key]) || !config[key].every(name => typeof name === 'string' && name.trim())) {
@@ -58,6 +64,9 @@ export function validateConfig(input, platform = process.platform) {
   if (!Array.isArray(config.roomIds) || !config.roomIds.every(id => Number.isSafeInteger(id) && id > 0)) {
     throw new Error('roomIds 必须是正整数数组');
   }
+  if (config.ownerRoomId !== null && (!Number.isSafeInteger(config.ownerRoomId) || config.ownerRoomId < 1)) {
+    throw new Error('ownerRoomId 必须是直播间号（正整数）或 null');
+  }
   const {rate, volume, audioDevice} = config.default;
   if (rate !== null && (!Number.isInteger(rate) || (platform === 'win32' ? rate < -10 || rate > 10 : rate <= 0))) {
     throw new Error(platform === 'win32' ? 'Windows rate 必须是 -10 到 10 的整数' : 'macOS rate 必须是正整数');
@@ -72,7 +81,14 @@ export function validateConfig(input, platform = process.platform) {
     for (const [key, value] of Object.entries(settings)) {
       const path = `users[${JSON.stringify(author)}].${key}`;
       if (key === 'replacements') validateReplacements(value, path);
-      else if (key !== 'voice' && key !== 'spokenName') throw new Error(`未知用户配置项：${path}`);
+      else if (key === 'dailyVoiceChangeLimit') validateVoiceLimit(value, path);
+      else if (key === 'voiceChangeUsage') {
+        if (!isObject(value) || typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value.date)
+          || typeof value.inherited !== 'boolean' || !nonnegativeInteger(value.limit)
+          || !nonnegativeInteger(value.count) || value.count > value.limit) {
+          throw new Error(`${path} 的日期、上限或已用次数无效`);
+        }
+      } else if (key !== 'voice' && key !== 'spokenName') throw new Error(`未知用户配置项：${path}`);
       else if (typeof value !== 'string' || !value.trim()) throw new Error(`${path} 必须是非空字符串`);
     }
   }

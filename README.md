@@ -119,17 +119,33 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `default.audioDevice` | `""` | macOS output device ID or name. An empty string uses the default device. List devices with `say --audio-device '?'`. |
 | `default.volume` | `null` | Windows volume from 0 to 100. On macOS, adjust the system volume. |
 | `default.replacements` | `{}` | Literal text replacements for chat and Super Chat message bodies. |
-| `users` | `{}` | Per-viewer preferences keyed by exact display name. Each entry can set any combination of `voice`, `spokenName` and `replacements`. |
+| `default.dailyVoiceChangeLimit` | `3` | Number of voice changes each viewer can make per local calendar day. Set to zero to disable changes. |
+| `users` | `{}` | Per-viewer preferences keyed by exact display name. Each entry can set `voice`, `spokenName`, `replacements` and `dailyVoiceChangeLimit`. |
 | `ignoredUsers` | `[]` | Skip all announcements for these exact display names. |
 | `ignoredEnterUsers` | `[]` | Skip room-entry announcements for these exact display names. |
 | `maxQueueSize` | `5` | Maximum number of waiting announcements, excluding the one playing. When full, the queue drops the oldest waiting item. |
 | `maxAgeSeconds` | `30` | Skip announcements that have waited longer than this many seconds. |
 | `maxLength` | `120` | Truncate each announcement to this many characters and append an ellipsis if it was longer. |
 | `roomIds` | `[]` | An empty array includes all rooms. Use a list such as `[123456]` to select specific rooms. |
+| `ownerRoomId` | `null` | Room number where the broadcaster can change another viewer’s voice. Set this separately from the room filter to enable broadcaster commands. |
 | `followWebFallback` | `true` | Open an extra web connection for follows in rooms connected by identity code. Restart the host after changing this setting. |
 | `events` | See below | A boolean switch for each event type. |
 
 Chat (`text`), room entries (`enter`), follows (`follow`), likes (`like`) and paid highlighted messages (`superChat`) are enabled by default. Paid gifts (`paidGift`), free gifts (`freeGift`) and fleet memberships (`member`) are disabled by default. Entries, follows and likes require the [optional event bridge](#room-entries-follows-and-likes).
+
+### Change your voice in chat
+
+Copy the command from a card in the [voice picker](https://voices.litomore.me) and send it in live chat, for example `/voice 彬彬` or `/voice siri 2 普通话`. Each picker name selects one voice. Use `/voice Siri 2 粤语` for Cantonese or `/voice Siri 2 台湾口音` for Taiwanese Mandarin. Picker names ignore case and spacing. Existing voice IDs and full system names also work. The voice must be available on the host. Edge voices such as `/voice 晓晓` require the optional Edge TTS setup.
+
+When 小明 selects 彬彬, the plugin announces “小明换成了彬彬的声音” in the selected voice. Chat commands follow the same room, sender and text-event filters as ordinary chat.
+
+The broadcaster in `ownerRoomId` can send `/voice @小明 Siri 2 粤语` to change 小明’s current voice, even if 小明 has used the full daily allowance. Put double quotes around names containing spaces, as in `/voice @"User Name" 彬彬`. Use the original display name. This command preserves the viewer’s used count and they can choose again with their remaining allowance. The plugin checks the room number and the SDK’s room-owner role.
+
+The default allowance is three successful changes per day. For example, set `"dailyVoiceChangeLimit": 5` inside `users["小明"]` to give 小明 five changes. The allowance renews at midnight in the host’s time zone. Changing a viewer’s effective limit resets their used count immediately. A viewer with an explicit limit keeps their allowance when the default changes. Invalid IDs and repeat selections cost zero changes.
+
+SQLite stores live voice choices and daily usage by exact display name. Each change checks the quota and updates the voice in a single transaction. The database sits beside the active JSON file and shares its base name, for example `config.sqlite3` for `config.json`. Custom readings, initial voices, and limits stay in JSON.
+
+Upgrading automatically imports users with a legacy `voiceChangeUsage` entry on startup. To run the migration separately, use `npm start -- --migrate-state` (optionally with `--config /path/to/file.json`). Stop any older plugin still writing the same JSON before upgrading. The migration saves a backup beside the config, imports the stored voice and usage, then removes the imported fields from JSON. Voice-only entries remain as manually configured initial voices. Repeating the migration preserves newer SQLite choices.
 
 ### Custom readings
 
@@ -186,9 +202,9 @@ The plugin detects the display name and the message body separately. It runs Fra
 
 Chat and Super Chat use both detected languages. When detection succeeds for only one part, that part determines the language. Messages containing only digits, emoji or punctuation use the viewer’s name. If only the name is identified as a language outside Chinese, English, Japanese and Korean, the plugin uses Chinese phrasing and the global voice. Entries, follows, likes, gifts and memberships use the display name, with the English-name entry behavior shown above. A `--test` preview uses the sample text itself.
 
-Voice selection starts with `users[displayName].voice`, then `default.voice`. With neither set, ordinary playback uses the system default. A preference that matches the detected language is kept. When selecting another voice, the plugin tries the exact locale and then the language. It ranks candidates by quality (Premium, Enhanced, Standard), then favors Siri voices and higher Siri voice numbers. If detection or matching fails, it keeps the preferred voice. Mandarin, Taiwanese and Cantonese voices all match Chinese, so a selected voice such as Meijia or Sinji can read either simplified or traditional Chinese. Rate, volume and output device always come from `default`.
+Voice selection starts with the current SQLite choice, followed by `users[displayName].voice` and `default.voice`. With none set, ordinary playback uses the system default. A preference that matches the detected language is kept. When selecting another voice, the plugin tries the exact locale and then the language. It ranks candidates by quality (Premium, Enhanced, Standard), then favors Siri voices and higher Siri voice numbers. If detection or matching fails, it keeps the preferred voice. Mandarin, Taiwanese and Cantonese voices all match Chinese, so a selected voice such as Meijia or Sinji can read either simplified or traditional Chinese. Rate, volume and output device always come from `default`.
 
-Per-viewer settings apply to every enabled event and use the exact display name, including names such as `default` and `#default`. Update the entry if a viewer changes their name. Remove an entry to restore that viewer’s default, or set `users` to `{}` to clear all overrides.
+Per-viewer settings apply to every enabled event and use the exact display name, including names such as `default` and `#default`. Update the entry if a viewer changes their name. Removing a JSON entry clears that viewer’s manual preferences. Their current SQLite choice persists.
 
 ### Live configuration updates
 
