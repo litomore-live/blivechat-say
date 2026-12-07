@@ -32,6 +32,16 @@ The last command plays a local sample using the default speech settings. You can
 
 For online voices, install the optional dependency in the sibling checkout using the [Edge TTS setup instructions](https://github.com/litomore-live/voices/blob/main/CONTRIBUTING.md#edge-online-voices). Run `npm run voices -- --edge` and copy an ID such as `edge:zh-CN-XiaoxiaoNeural` into `default.voice` or a viewer’s `users` entry. The plugin loads the online directory when a configured voice uses Edge. Text selected for Edge synthesis is sent to Microsoft.
 
+### Open the local settings UI
+
+Run `npm run ui` and open `http://127.0.0.1:3210`. You can pick and preview a voice, toggle announcements, and edit readings or viewer rules before starting blivechat. The preview plays on the computer running the console and uses your current edits. Choose **加载 Edge 在线音色** (Load Edge voices) after setting up the optional Edge TTS environment.
+
+The console reads and saves the same configuration as the plugin. The plugin reloads saved settings while running. The web fallback for follows takes effect after restarting blivechat. If you use a custom config, start the console with the same `BLIVECHAT_SAY_CONFIG` or run `npm run ui -- --config /path/to/config.json`. Use `--port 3211` if the default port is occupied.
+
+The viewer page shows each viewer’s current voice preference and how many voice changes they have used today. It updates while open and marks locked voices.
+
+Use `npm run ui:dev` for Vite hot updates and `npm run ui:build` to type-check and build the frontend.
+
 ## Connect to blivechat
 
 ### Register a local checkout on macOS

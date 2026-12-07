@@ -1,0 +1,124 @@
+import {createHash, randomUUID} from 'node:crypto';
+import {readFileSync, renameSync} from 'node:fs';
+import {readFile, realpath, rm, stat, writeFile} from 'node:fs/promises';
+import {basename, dirname, join} from 'node:path';
+import {validateConfig, validateVoices} from './config.js';
+import {previewSpeech} from './speech.js';
+import {createVoiceCatalog} from './voice-selection.js';
+import {readViewerVoiceState} from './voice-state.js';
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function json(response, status, data) {
+  response.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'});
+  response.end(JSON.stringify(data));
+}
+
+async function body(request) {
+  if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    throw new HttpError(415, '请求必须使用 JSON');
+  }
+  const maxBytes = 1024 * 1024;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.iterator({destroyOnReturn: false})) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      request.resume();
+      throw new HttpError(413, '配置超过 1 MiB');
+    }
+    chunks.push(chunk);
+  }
+  const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, '请求必须是 JSON 对象');
+  return value;
+}
+
+const revisionOf = contents => createHash('sha256').update(contents).digest('hex');
+
+function checkRevision(contents, revision) {
+  if (revisionOf(contents) !== revision) throw new HttpError(409, '配置文件已在别处修改。请重新载入配置后再保存。');
+}
+
+async function saveConfig(path, config, revision) {
+  const target = await realpath(path);
+  const {mode} = await stat(target);
+  const temporary = join(dirname(target), `.${basename(target)}.${randomUUID()}.tmp`);
+  const contents = `${JSON.stringify(config, null, 2)}\n`;
+  try {
+    await writeFile(temporary, contents, {flag: 'wx', mode: mode & 0o777});
+    // Recheck after writing the temporary file, with no await between the check and rename.
+    checkRevision(readFileSync(target), revision);
+    renameSync(temporary, target);
+  } finally {
+    await rm(temporary, {force: true});
+  }
+  return revisionOf(contents);
+}
+
+export function createUiApi(path, {platform = process.platform, list, configured, play}) {
+  let previewing = false;
+  const validate = input => validateConfig(input, platform);
+
+  return async (request, response, next) => {
+    if (!request.url?.startsWith('/api/')) return next();
+    const host = `127.0.0.1:${request.socket.localPort}`;
+    const {origin} = request.headers;
+    if (request.headers.host !== host || (origin !== undefined && origin !== `http://${host}`)) {
+      return json(response, 403, {error: '请从本地控制台访问此接口'});
+    }
+
+    try {
+      const url = new URL(request.url, `http://${host}`);
+      switch (`${request.method} ${url.pathname}`) {
+        case 'GET /api/settings': {
+          const contents = await readFile(path, 'utf8');
+          const config = validate(JSON.parse(contents));
+          return json(response, 200, {config, revision: revisionOf(contents), platform, path});
+        }
+        case 'GET /api/voices': {
+          const source = url.searchParams.get('source') ?? 'native';
+          if (!['native', 'edge'].includes(source)) throw new HttpError(400, '未知音色来源');
+          return json(response, 200, await list(source));
+        }
+        case 'GET /api/viewer-state': {
+          const config = validate(JSON.parse(await readFile(path, 'utf8')));
+          return json(response, 200, readViewerVoiceState(path, config));
+        }
+        case 'PUT /api/settings': {
+          const {config: input, revision} = await body(request);
+          checkRevision(await readFile(path, 'utf8'), revision);
+          const config = validate(input);
+          validateVoices(config, createVoiceCatalog(await configured(config)));
+          return json(response, 200, {config, revision: await saveConfig(path, config, revision), platform, path});
+        }
+        case 'POST /api/preview': {
+          if (previewing) throw new HttpError(409, '正在试听，请等播放结束');
+          const {text, settings} = await body(request);
+          if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, '请输入试听文本');
+          const config = validate(settings);
+          if (previewing) throw new HttpError(409, '正在试听，请等播放结束');
+          previewing = true;
+          try {
+            const catalog = createVoiceCatalog(await configured(config));
+            validateVoices(config, catalog);
+            await previewSpeech(text, {config, catalog, say: play, useExactVoice: true});
+          } finally {
+            previewing = false;
+          }
+          return json(response, 200, {});
+        }
+        default:
+          return json(response, 404, {error: '找不到接口'});
+      }
+    } catch (error) {
+      const status = error.status ?? (request.method === 'GET' ? 500 : 400);
+      return json(response, status, {error: error.message});
+    }
+  };
+}

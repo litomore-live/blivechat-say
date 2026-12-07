@@ -21,6 +21,34 @@ function quota(config, author) {
   return {limit: override ?? config.default.dailyVoiceChangeLimit, inherited: Number(override === undefined)};
 }
 
+const selectViewers = 'SELECT * FROM viewer_voices';
+
+function usageToday(row, date, limit, inherited) {
+  return row?.usage_date === date && row.daily_limit === limit && row.inherited === inherited ? row.used : 0;
+}
+
+export function readViewerVoiceState(configPath, rules, date = localDate(new Date())) {
+  const databasePath = voiceDatabasePath(realpathSync(configPath));
+  let db;
+  try {
+    db = new DatabaseSync(realpathSync(databasePath), {readOnly: true});
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+
+  try {
+    db.exec('PRAGMA busy_timeout = 1000');
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'viewer_voices'").get()) return {};
+    return Object.fromEntries(db.prepare(selectViewers).all().map(row => {
+      const {limit, inherited} = quota(rules, row.author);
+      return [row.author, {voice: row.voice, usedToday: usageToday(row, date, limit, inherited), limit}];
+    }));
+  } finally {
+    db.close();
+  }
+}
+
 export function openVoiceState(configPath) {
   const path = realpathSync(configPath);
   const databasePath = voiceDatabasePath(path);
@@ -32,7 +60,7 @@ export function openVoiceState(configPath) {
         used INTEGER NOT NULL CHECK (used >= 0), daily_limit INTEGER NOT NULL CHECK (used <= daily_limit),
         inherited INTEGER NOT NULL CHECK (inherited IN (0, 1))
       ) STRICT`);
-    const all = db.prepare('SELECT * FROM viewer_voices');
+    const all = db.prepare(selectViewers);
     const one = db.prepare('SELECT * FROM viewer_voices WHERE author = ?');
     const insert = db.prepare('INSERT INTO viewer_voices (author, voice, usage_date, used, daily_limit, inherited) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(author) DO NOTHING');
     const setLock = db.prepare(`INSERT INTO viewer_voices (author, voice, usage_date, used, daily_limit, inherited)
@@ -123,7 +151,7 @@ export function openVoiceState(configPath) {
         assertVoiceUnlocked(rules, author);
         const row = one.get(author);
         const {limit, inherited} = quota(rules, author);
-        const used = row?.usage_date === date && row.daily_limit === limit && row.inherited === inherited ? row.used : 0;
+        const used = usageToday(row, date, limit, inherited);
         if (!byOwner && used >= limit) throw new Error(`${author} 今天的音色修改次数已达上限（${limit} 次）`);
         const previous = row?.voice;
         if (previous && catalog.get(previous) === catalog.get(voice)) throw new Error(`${author} 已在使用该音色`);

@@ -1,5 +1,13 @@
 import {preferredVoice, speechOptions} from './config.js';
-import {hasLocalizedAnnouncement} from './voice-selection.js';
+import {cleanText, replaceContent} from './messages.js';
+import {detectLanguage, hasLocalizedAnnouncement} from './voice-selection.js';
+
+export function previewSpeech(sample, {config, catalog, say, useExactVoice = false}) {
+  const text = cleanText(replaceContent(sample, config.default.replacements), config.maxLength);
+  if (!text) throw new Error('试听文本不能为空');
+  const language = useExactVoice ? undefined : detectLanguage(text);
+  return speakAnnouncement({text, language, contentLanguage: language}, {config, catalog, say});
+}
 
 export async function speakAnnouncement({text, author, voice, language, contentLanguage, prefixPart, autoSelectVoice}, {config, catalog, say, saySegments, isStopped = () => false}) {
   const options = speechOptions(config, {author, catalog, language, autoSelectVoice});

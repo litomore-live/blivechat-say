@@ -1,26 +1,15 @@
 import {parseArgs} from 'node:util';
 import {resolve} from 'node:path';
 import * as voices from '../../voices/src/index.js';
-import pickerVoices from '../../voices/voices.json' with {type: 'json'};
-import {createPickerCatalog} from '../../voices/src/picker-names.js';
 import {defaultConfigPath, initializeConfig} from './config.js';
 import {openVoiceState} from './voice-state.js';
 import {watchConfig} from './watch-config.js';
-import {cleanText, replaceContent} from './messages.js';
 import {SpeechQueue} from './queue.js';
 import {maintainPluginConnection} from './client.js';
-import {detectLanguage} from './voice-selection.js';
-import {speakAnnouncement} from './speech.js';
+import {configuredVoices, picker} from './voice-service.js';
+import {previewSpeech, speakAnnouncement} from './speech.js';
 
 const {say, saySegments, getVoices, killRunningSay} = voices;
-
-const picker = createPickerCatalog(pickerVoices);
-
-async function configuredVoices(config) {
-  const includeEdge = [config.default, ...Object.values(config.users)].some(settings => settings.voice?.startsWith('edge:'));
-  const available = await getVoices({source: includeEdge ? 'all' : 'native'});
-  return available.map(voice => ({...voice, displayName: picker.displayName(voice.identifier ?? voice.name) ?? voice.name}));
-}
 
 async function main() {
   const {values} = parseArgs({options: {
@@ -57,13 +46,10 @@ async function main() {
       console.log(`配置检查通过：${path}`);
       return;
     }
-    const text = cleanText(replaceContent(values.test, config.default.replacements), config.maxLength);
-    if (!text) throw new Error('试听文本不能为空');
     const stop = () => { void killRunningSay().finally(() => process.exit(0)); };
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
-    const language = detectLanguage(text);
-    await speakAnnouncement({text, language, contentLanguage: language}, {config, catalog, say});
+    await previewSpeech(values.test, {config, catalog, say});
     return;
   }
   let queue;

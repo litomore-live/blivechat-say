@@ -14,11 +14,24 @@
     "install:plugin": "node scripts/install.mjs",
     "check": "node src/index.js --check",
     "test": "node --test",
-    "config:init": "node src/index.js --init-config"
+    "config:init": "node src/index.js --init-config",
+    "ui": "node scripts/ui.mjs",
+    "ui:dev": "node scripts/ui.mjs --dev",
+    "ui:build": "tsc -p ui && vite build ui"
   },
   "dependencies": {
     "native-say": "0.0.4",
     "raycast-language-detector": "^0.2.4",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
   }
 }

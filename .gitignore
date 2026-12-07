@@ -1,4 +1,5 @@
 node_modules/
+ui/dist/
 config.json
 user-voices.json
 *.sqlite3
