@@ -11,8 +11,64 @@ import {SpeechQueue} from '../src/queue.js';
 import {connectPlugin, maintainPluginConnection} from '../src/client.js';
 import {speakAnnouncement} from '../src/speech.js';
 import {createVoiceCatalog} from '../src/voice-selection.js';
+import {fishVoice} from '../src/fish-audio.js';
 
 const formattedText = (message, config) => formatMessage(message, config)?.text ?? null;
+
+test('sends a mixed-language announcement in one request to the free Fish Audio model', async t => {
+  const keyName = 'FISH_AUDIO_S3_PRO_FREE_API_KEY';
+  const previous = process.env[keyName];
+  process.env[keyName] = 'test-fish-audio-key';
+  t.after(() => {
+    if (previous === undefined) delete process.env[keyName];
+    else process.env[keyName] = previous;
+  });
+  const referenceId = '0123456789abcdef0123456789abcdef';
+  const voice = `fish:${referenceId}`;
+  const config = validateConfig({default: {voice: '中文', playbackGains: {fish: 0.5}}, users: {小明: {voice}}});
+  const catalog = createVoiceCatalog([
+    fishVoice(voice), {name: '中文', languageCode: 'zh_CN'}, {name: '日本語', languageCode: 'ja_JP'},
+  ]);
+  const request = t.mock.method(globalThis, 'fetch', async (url, {headers, body}) => {
+    assert.equal(url, 'https://api.fish.audio/v1/tts');
+    assert.equal(headers.model, 's3-pro-free');
+    assert.equal(headers.Authorization, 'Bearer test-fish-audio-key');
+    const request = JSON.parse(body);
+    assert.equal(request.reference_id, referenceId);
+    assert.equal(request.text, '小明さんが言いました。こんにちは');
+    assert.equal(request.prosody?.volume, undefined);
+    return new Response(null, {status: 429});
+  });
+  const say = () => assert.fail('Fish Audio announcements should use the online synthesizer');
+  await assert.rejects(speakAnnouncement(formatMessage(danmaku('こんにちは'), config), {
+    config, catalog, say, saySegments: say,
+  }), /HTTP 429/u);
+  assert.equal(request.mock.callCount(), 1);
+});
+
+test('uses the final voice source to choose its macOS playback gain', async t => {
+  const edgeVoice = 'edge:zh-CN-XiaoxiaoNeural';
+  const config = validateConfig({
+    default: {voice: '中文', audioDevice: 'test device', playbackGains: {native: 0.5, edge: 1.5, fish: 0}},
+    users: {Alice: {voice: edgeVoice}, Bob: {voice: 'fish:default'}},
+  }, 'darwin');
+  const stopBeforePlayback = new Error('stop before audio playback');
+  for (const [author, voice, extension] of [['Tim', '中文', '.caf'], ['Alice', edgeVoice, '.mp3']]) {
+    const say = async (text, options) => {
+      assert.equal(text, 'hello');
+      assert.equal(options.voice, voice);
+      assert.ok(options.outputFile.endsWith(extension));
+      assert.equal(options.audioDevice, undefined);
+      throw stopBeforePlayback;
+    };
+    await assert.rejects(speakAnnouncement({text: 'hello', author}, {config, say, platform: 'darwin'}), stopBeforePlayback);
+  }
+  const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('Muted Fish Audio should skip synthesis'));
+  await speakAnnouncement({text: 'hello', author: 'Bob'}, {
+    config, platform: 'darwin', say: () => assert.fail('Muted Fish Audio should skip synthesis'),
+  });
+  assert.equal(fetch.mock.callCount(), 0);
+});
 
 function danmaku(content = '你好', extra = {}) {
   return {cmd: Command.TEXT, data: ['', 1, '小明', 0, content, 0, false, 1, false, true, 0, 'id', '', 0, {}, 0, 'uid', '', false], extra};

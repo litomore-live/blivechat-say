@@ -15,6 +15,7 @@
   "maxLength": 120,
   "roomIds": [],
   "ownerRoomId": null,
+  "allowFishAudioVoiceCommands": false,
   "followWebFallback": true,
   "events": {
     "text": true,

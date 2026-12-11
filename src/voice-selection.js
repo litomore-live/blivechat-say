@@ -2,6 +2,7 @@
 import {detect as franc} from 'raycast-language-detector/franc';
 import {detect as languageDetect} from 'raycast-language-detector/languagedetect';
 import {detect as tinyLD} from 'raycast-language-detector/tinyld';
+import {isFishVoice} from './fish-audio.js';
 
 const offlineDetectors = [franc, languageDetect, tinyLD];
 const supportedLanguages = new Set(['zh', 'en', 'ja', 'ko']);
@@ -56,14 +57,15 @@ const qualityRank = {premium: 2, enhanced: 1, standard: 0};
 const siriNumber = voice => voice.isSiri ? Number(voice.name.match(/\d+/u)?.[0] ?? 0) : 0;
 
 export function createVoiceCatalog(voices) {
-  const local = indexVoices(voices.filter(voice => voice.engine !== 'edge'));
+  const local = indexVoices(voices.filter(voice => voice.engine !== 'edge' && voice.engine !== 'fish'));
   const edge = indexVoices(voices.filter(voice => voice.engine === 'edge'));
-  const source = preferred => preferred?.startsWith('edge:') ? edge : local;
+  const fish = indexVoices(voices.filter(voice => voice.engine === 'fish'));
+  const source = preferred => isFishVoice(preferred) ? fish : preferred?.startsWith('edge:') ? edge : local;
   return {
     has: key => source(key).has(key),
     get: key => source(key).get(key),
     match: (language, preferred) => source(preferred).match(language),
-    select: (preferred, language, fallback) => source(preferred).select(preferred, language, fallback),
+    select: (preferred, language, fallback) => isFishVoice(preferred) ? preferred : source(preferred).select(preferred, language, fallback),
   };
 }
 

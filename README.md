@@ -2,14 +2,14 @@
 
 ![Alice sends “Hello!” in Bilibili Live. The plugin queues the message and selects a voice. LitoMove Live Voices synthesizes “Alice says, Hello!” using a macOS or Windows system voice or Microsoft Edge TTS online. The host plays the audio.](docs/cover.svg)
 
-`blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Speech synthesis supports installed system voices and optional Microsoft Edge online voices. If the backend runs on a remote server or in a container, audio output belongs to that host.
+`blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Speech synthesis supports installed system voices, Microsoft Edge and Fish Audio S3 Pro Free. If the backend runs on a remote server or in a container, audio output belongs to that host.
 
 ## How a message becomes speech
 
 1. A viewer sends a message in a Bilibili Live room. With server forwarding enabled, blivechat delivers the chat event to the plugin over a local WebSocket.
 2. The Node.js plugin applies the room, event and user filters. It cleans the text, detects the languages of the display name and message, and formats the announcement. For example, when Alice sends `Hello!`, the English announcement is `Alice says, Hello!`.
 3. A bounded queue plays one announcement at a time. It skips expired messages and consecutive duplicate chat messages from the same viewer.
-4. When playback starts, the plugin selects a voice using the current settings and detected language. For system voices, LitoMove Live Voices uses `say` or Swift with `AVSpeechSynthesizer` on macOS, and PowerShell with `SpeechSynthesizer` on Windows. For an Edge voice, it sends the announcement text to Microsoft for synthesis. Both routes play audio on the blivechat host. [LitoMove Live Voices](https://github.com/litomore-live/voices) · [native-say](https://github.com/LitoMore/native-say)
+4. When playback starts, the plugin selects a voice using the current settings and detected language. For system voices, LitoMove Live Voices uses `say` or Swift with `AVSpeechSynthesizer` on macOS, and PowerShell with `SpeechSynthesizer` on Windows. The plugin sends text for online synthesis to the selected provider and plays the audio on the blivechat host. [LitoMove Live Voices](https://github.com/litomore-live/voices) · [native-say](https://github.com/LitoMore/native-say)
 
 ## Install and try a voice
 
@@ -30,7 +30,19 @@ npm start -- --test "Hello from the live room."
 
 The last command plays a local sample using the default speech settings. You can try it before connecting a room. To choose a voice, copy its full `name` or `identifier` from `npm run voices` into `default.voice` in your configuration. Leave it empty to use the system default. On macOS, you can download additional voices in the speech options under Accessibility in System Settings.
 
-For online voices, install the optional dependency in the sibling checkout using the [Edge TTS setup instructions](https://github.com/litomore-live/voices/blob/main/CONTRIBUTING.md#edge-online-voices). Run `npm run voices -- --edge` and copy an ID such as `edge:zh-CN-XiaoxiaoNeural` into `default.voice` or a viewer’s `users` entry. The plugin loads the online directory when a configured voice uses Edge. Text selected for Edge synthesis is sent to Microsoft.
+For Microsoft Edge voices, install the optional dependency in the sibling checkout using the [Edge TTS setup instructions](https://github.com/litomore-live/voices/blob/main/CONTRIBUTING.md#edge-online-voices). Run `npm run voices -- --edge` and copy an ID such as `edge:zh-CN-XiaoxiaoNeural` into `default.voice` or a viewer’s `users` entry. The plugin loads the online directory when a configured voice uses Edge. Text selected for Edge synthesis is sent to Microsoft.
+
+### Use Fish Audio S3 Pro Free
+
+Set `FISH_AUDIO_S3_PRO_FREE_API_KEY` in the environment of the process that starts blivechat or the local settings UI. Run `npm run voices -- --fish` to see the built-in Fish Audio voice. Set `default.voice` or a viewer's `voice` to `fish:default`, or use `fish:<model-id>` with the Model ID copied from a Fish Audio voice. You can choose either option in the settings UI. After saving, run `npm start -- --test "你好，欢迎来到直播间！"` to hear the configured default. [Fish Audio Quick Start](https://docs.fish.audio/developer-guide/getting-started/quickstart)
+
+To reuse a Fish Audio voice, add its Model ID under **Fish Audio 音色库** in **音色与试听**. Choose **获取名称** to fill in its Fish Audio title, or enter a display name yourself. Saved voices appear in the default and viewer voice pickers. Existing assignments keep their Model IDs and appear as custom voices after removal from the library. [Fish Audio Get Model API](https://docs.fish.audio/api-reference/endpoint/model/get-model)
+
+Text selected for Fish Audio synthesis is sent to Fish Audio under the free model's fair-use limits. Fish Audio uses the same selected voice across languages, and its rate is limited to 0.5–2×. The API key stays in the process environment. [Fish Audio TTS API reference](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech)
+
+On macOS, use **播放音量** in **音色与试听** to balance the playback levels of system voices, Edge TTS and Fish Audio. Each source accepts a multiplier from 0 to 2. Use 1 for the original level and 0 to mute the source. The preview uses your current edits.
+
+Choose **保存音色库与音量** to save the library and playback multipliers in the SQLite database beside `config.json`. The first plugin startup after upgrading imports any existing `fishAudioVoices` and `default.playbackGains` values from JSON and backs up the file before removing the migrated fields.
 
 ### Open the local settings UI
 
@@ -124,7 +136,7 @@ You can set only the fields you want to override. The plugin fills in the rest f
 
 | Field | Default | Behavior |
 | --- | --- | --- |
-| `default.voice` | `""` | Installed voice name or identifier. An empty string uses the system default. |
+| `default.voice` | `""` | System, Edge or Fish Audio voice identifier, or an installed voice name. An empty string uses the system default. |
 | `default.rate` | `null` | System speaking rate. On macOS, specify a positive integer in words per minute. On Windows, use an integer from −10 to 10. |
 | `default.audioDevice` | `""` | macOS output device ID or name. An empty string uses the default device. List devices with `say --audio-device '?'`. |
 | `default.volume` | `null` | Windows volume from 0 to 100. On macOS, adjust the system volume. |
@@ -138,6 +150,7 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `maxLength` | `120` | Truncate each announcement to this many characters and append an ellipsis if it was longer. |
 | `roomIds` | `[]` | An empty array includes all rooms. Use a list such as `[123456]` to select specific rooms. |
 | `ownerRoomId` | `null` | Room number where the broadcaster can change another viewer’s voice. Set this separately from the room filter to enable broadcaster commands. |
+| `allowFishAudioVoiceCommands` | `false` | Allows viewers and the broadcaster to select Fish Audio voices with `/voice`. |
 | `followWebFallback` | `true` | Open an extra web connection for follows in rooms connected by identity code. Restart the host after changing this setting. |
 | `events` | See below | A boolean switch for each event type. |
 
@@ -150,6 +163,8 @@ Copy the command from a card in the [voice picker](https://voices.litomore.me) a
 When 小明 selects 彬彬, the plugin announces “小明换成了彬彬的声音” in the selected voice. Chat commands follow the same room, sender and text-event filters as ordinary chat.
 
 The broadcaster in `ownerRoomId` can send `/voice @小明 Siri 2 粤语` to change 小明’s current voice, even if 小明 has used the full daily allowance. Put double quotes around names containing spaces, as in `/voice @"User Name" 彬彬`. Use the original display name. This command preserves the viewer’s used count and they can choose again with their remaining allowance. The plugin checks the room number and the SDK’s room-owner role.
+
+Enable **允许用 /voice 选择 Fish Audio** under **观众规则** to let viewers and the broadcaster select available Fish Audio voices in chat. Use `/voice fish:<model-id>` for a saved voice or `/voice fish:default` for the built-in Fish Audio voice.
 
 The default allowance is three successful changes per day. For example, set `"dailyVoiceChangeLimit": 5` inside `users["小明"]` to give 小明 five changes. The allowance renews at midnight in the host’s time zone. Changing a viewer’s effective limit resets their used count immediately. A viewer with an explicit limit keeps their allowance when the default changes. Invalid IDs and repeat selections cost zero changes.
 

@@ -6,23 +6,26 @@ import {openVoiceState} from './voice-state.js';
 import {watchConfig} from './watch-config.js';
 import {SpeechQueue} from './queue.js';
 import {maintainPluginConnection} from './client.js';
-import {configuredVoices, picker} from './voice-service.js';
+import {configuredVoices, listVoices, picker} from './voice-service.js';
 import {previewSpeech, speakAnnouncement} from './speech.js';
+import {cancelPlayback} from './playback.js';
 
 const {say, saySegments, getVoices, killRunningSay} = voices;
+const stopSpeech = () => Promise.all([cancelPlayback(), killRunningSay()]);
 
 async function main() {
   const {values} = parseArgs({options: {
-    edge: {type: 'boolean'}, config: {type: 'string'}, voices: {type: 'boolean'}, test: {type: 'string'}, check: {type: 'boolean'},
+    edge: {type: 'boolean'}, fish: {type: 'boolean'}, config: {type: 'string'}, voices: {type: 'boolean'}, test: {type: 'string'}, check: {type: 'boolean'},
     'init-config': {type: 'boolean'}, 'migrate-state': {type: 'boolean'}, 'migrate-initial-voices': {type: 'boolean'}, help: {type: 'boolean'},
   }});
   if (values.help) {
-    console.log(`用法：node src/index.js [--config 文件] [--voices [--edge] | --test "你好" | --check | --init-config | --migrate-state | --migrate-initial-voices]\n默认配置：${defaultConfigPath}`);
+    console.log(`用法：node src/index.js [--config 文件] [--voices [--edge | --fish] | --test "你好" | --check | --init-config | --migrate-state | --migrate-initial-voices]\n默认配置：${defaultConfigPath}`);
     return;
   }
   if (!['darwin', 'win32'].includes(process.platform)) throw new Error('仅支持 macOS 和 Windows');
   if (values.voices) {
-    console.table(await getVoices({source: values.edge ? 'edge' : 'native'}));
+    if (values.edge && values.fish) throw new Error('请指定一个音色来源');
+    console.table(values.fish ? await listVoices('fish') : await getVoices({source: values.edge ? 'edge' : 'native'}));
     return;
   }
   const explicitPath = values.config || process.env.BLIVECHAT_SAY_CONFIG;
@@ -34,19 +37,22 @@ async function main() {
   }
   if (values['migrate-state'] || values['migrate-initial-voices']) {
     const state = openVoiceState(path);
-    try { console.log(JSON.stringify(state.migrate({importInitialVoices: values['migrate-initial-voices']}), null, 2)); }
+    try {
+      const result = state.migrate({importInitialVoices: values['migrate-initial-voices']});
+      console.log(JSON.stringify({...result, audioBackup: state.migrateAudioSettings()}, null, 2));
+    }
     finally { state.close(); }
     return;
   }
   if (values.check || values.test !== undefined) {
-    const settings = await watchConfig({path, getVoices: configuredVoices});
+    const settings = await watchConfig({path, getVoices: configuredVoices, keepLegacyAudioConfig: true});
     const {config, catalog} = settings;
     settings.close();
     if (values.check) {
       console.log(`配置检查通过：${path}`);
       return;
     }
-    const stop = () => { void killRunningSay().finally(() => process.exit(0)); };
+    const stop = () => { void stopSpeech().finally(() => process.exit(0)); };
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     await previewSpeech(values.test, {config, catalog, say});
@@ -66,7 +72,7 @@ async function main() {
       speak: announcement => speakAnnouncement(announcement, {
         config: settings.config, catalog: settings.catalog, say, saySegments, isStopped: () => sessionQueue.stopped,
       }),
-      cancel: killRunningSay,
+      cancel: stopSpeech,
       onError: error => console.error(`播报失败：${error.message}`),
     });
     queue = sessionQueue;

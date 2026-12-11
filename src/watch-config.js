@@ -1,5 +1,6 @@
 import {stat} from 'node:fs/promises';
 import {loadConfig, userSettings, validateVoices} from './config.js';
+import {isFishVoice} from './fish-audio.js';
 import {assertVoiceUnlocked, localDate, openVoiceState} from './voice-state.js';
 import {createVoiceCatalog} from './voice-selection.js';
 
@@ -14,7 +15,7 @@ async function signature(path) {
 }
 
 export async function watchConfig({path, getVoices, intervalMs = 300, now = () => new Date(), onChange = () => {},
-  log = console.log, onError = console.error}) {
+  log = console.log, onError = console.error, keepLegacyAudioConfig = false}) {
   const state = openVoiceState(path);
   let rules;
   let config;
@@ -65,6 +66,7 @@ export async function watchConfig({path, getVoices, intervalMs = 300, now = () =
     if (closed) throw new Error('配置已关闭');
     const byOwner = ownerRoomId !== undefined;
     if (byOwner && (!rules.ownerRoomId || ownerRoomId !== rules.ownerRoomId)) throw new Error('主播房间不匹配');
+    if (!rules.allowFishAudioVoiceCommands && isFishVoice(voice)) throw new Error('已关闭通过 /voice 切换 Fish Audio 音色');
     assertVoiceUnlocked(rules, author);
     let nextCatalog = catalog;
     if (!nextCatalog.has(voice) && voice.startsWith('edge:')) {
@@ -83,6 +85,8 @@ export async function watchConfig({path, getVoices, intervalMs = 300, now = () =
   try {
     const migration = state.migrate();
     if (migration.migrated) log(`已迁移 ${migration.migrated} 位观众至 ${migration.databasePath}，原配置备份于 ${migration.backup}`);
+    const audioBackup = state.migrateAudioSettings({keepConfig: keepLegacyAudioConfig});
+    if (audioBackup) log(`已将音色库与播放音量迁移至 SQLite，原配置备份于 ${audioBackup}`);
     await refresh();
   } catch (error) {
     state.close();

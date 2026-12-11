@@ -2,6 +2,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {isFishModelId} from './fish-audio.js';
 
 export function configPath(env = process.env, home = homedir()) {
   const base = env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(home, '.config');
@@ -9,7 +10,11 @@ export function configPath(env = process.env, home = homedir()) {
 }
 
 export const defaultConfigPath = configPath();
-const defaults = JSON.parse(await readFile(new URL('../config.example.json', import.meta.url), 'utf8'));
+const example = JSON.parse(await readFile(new URL('../config.example.json', import.meta.url), 'utf8'));
+const defaults = {
+  ...example, fishAudioVoices: {},
+  default: {...example.default, playbackGains: {native: 1, edge: 1, fish: 1}},
+};
 const speechKeys = ['voice', 'rate', 'audioDevice', 'volume'];
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonnegativeInteger = value => Number.isSafeInteger(value) && value >= 0;
@@ -31,7 +36,7 @@ export function validateConfig(input, platform = process.platform) {
   for (const key of Object.keys(settings)) {
     if (!Object.hasOwn(defaults, key)) throw new Error(`未知配置项：${key}`);
   }
-  for (const key of ['default', 'users', 'templates', 'events']) {
+  for (const key of ['default', 'fishAudioVoices', 'users', 'templates', 'events']) {
     if (input[key] !== undefined && !isObject(input[key])) throw new Error(`${key} 必须是对象`);
   }
   const events = {...defaults.events};
@@ -44,12 +49,33 @@ export function validateConfig(input, platform = process.platform) {
     events[key] = enabled;
   }
   const config = {...defaults, ...settings, default: {...defaults.default, ...settings.default}, users: {...settings.users}, events};
+  const fishAudioVoices = {};
+  for (const [id, name] of Object.entries(settings.fishAudioVoices ?? defaults.fishAudioVoices)) {
+    if (!isFishModelId(id) || typeof name !== 'string') {
+      throw new Error('fishAudioVoices 必须以 32 位十六进制 Model ID 为键、音色名称为值');
+    }
+    const modelId = id.toLowerCase();
+    if (Object.hasOwn(fishAudioVoices, modelId)) throw new Error(`Fish Audio Model ID 重复：${modelId}`);
+    fishAudioVoices[modelId] = name.trim();
+  }
+  config.fishAudioVoices = fishAudioVoices;
   for (const key of Object.keys(config.default)) {
     if (!Object.hasOwn(defaults.default, key)) throw new Error(`未知默认配置项：${key}`);
   }
+  const gains = config.default.playbackGains;
+  if (!isObject(gains)) throw new Error('default.playbackGains 必须是对象');
+  for (const [source, gain] of Object.entries(gains)) {
+    if (!Object.hasOwn(defaults.default.playbackGains, source)) throw new Error(`未知播放音量来源：${source}`);
+    if (!Number.isFinite(gain) || gain < 0 || gain > 2) {
+      throw new Error(`default.playbackGains.${source} 必须是 0 到 2 的数字`);
+    }
+  }
+  config.default.playbackGains = {...defaults.default.playbackGains, ...gains};
   validateReplacements(config.default.replacements, 'default.replacements');
   validateVoiceLimit(config.default.dailyVoiceChangeLimit, 'default.dailyVoiceChangeLimit');
-  if (typeof config.followWebFallback !== 'boolean') throw new Error('followWebFallback 必须是布尔值');
+  for (const key of ['allowFishAudioVoiceCommands', 'followWebFallback']) {
+    if (typeof config[key] !== 'boolean') throw new Error(`${key} 必须是布尔值`);
+  }
   for (const key of ['ignoredUsers', 'ignoredEnterUsers']) {
     if (!Array.isArray(config[key]) || !config[key].every(name => typeof name === 'string' && name.trim())) {
       throw new Error(`${key} 必须是非空用户名组成的数组`);
@@ -97,6 +123,15 @@ export function validateConfig(input, platform = process.platform) {
 
 export async function loadConfig(path = defaultConfigPath) {
   return validateConfig(JSON.parse(await readFile(path, 'utf8')));
+}
+
+export function configFileSettings(config, existing) {
+  const {fishAudioVoices, default: {playbackGains, ...speech}, ...settings} = config;
+  const result = {default: speech, ...settings};
+  // Preserve legacy values until the database migration has removed them.
+  if (Object.hasOwn(existing, 'fishAudioVoices')) result.fishAudioVoices = existing.fishAudioVoices;
+  if (Object.hasOwn(existing.default ?? {}, 'playbackGains')) result.default.playbackGains = existing.default.playbackGains;
+  return result;
 }
 
 export function validateVoices(config, catalog) {
@@ -154,7 +189,7 @@ export async function initializeConfig({path = defaultConfigPath,
   }
   const config = validateConfig({...input, default: {...speech, ...input.default}, users: {...users, ...input.users}});
   await mkdir(dirname(path), {recursive: true});
-  try { await writeFile(path, `${JSON.stringify(config, null, 2)}\n`, {flag: 'wx'}); }
+  try { await writeFile(path, `${JSON.stringify(configFileSettings(config, input), null, 2)}\n`, {flag: 'wx'}); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
   return path;
 }

@@ -5,9 +5,11 @@ import {replacement, type Replacement, type Voice} from './settings';
 export type VoiceOptions = {
   native: Voice[];
   edge: Voice[] | null;
+  fish: Voice[];
   nativeError: string;
   edgeError: string;
   edgeLoading: boolean;
+  fishError: string;
   loadEdge: () => void;
 };
 
@@ -19,13 +21,13 @@ export function Field({label, hint, children}: {label: string; hint?: string; ch
   </label>;
 }
 
-export function NumberField({label, hint, value, onChange, placeholder, min, max}: {
+export function NumberField({label, hint, value, onChange, placeholder, min, max, step}: {
   label: string; hint?: string; value: number | null; onChange: (value: number | null) => void;
-  placeholder?: string; min?: number; max?: number;
+  placeholder?: string; min?: number; max?: number; step?: number | 'any';
 }) {
   return <Field label={label} hint={hint}>
     <input type="number" value={value ?? ''} onChange={event => onChange(event.target.value === '' ? null : event.target.valueAsNumber)}
-      placeholder={placeholder} min={min} max={max} />
+      placeholder={placeholder} min={min} max={max} step={step} />
   </Field>;
 }
 
@@ -35,9 +37,11 @@ const voiceLabel = (voice: Voice) => [voice.displayName, locale(voice)?.replaceA
 
 export function displayVoice(value: string, voices: VoiceOptions) {
   if (!value) return '系统默认音色';
-  const available = value.startsWith('edge:') ? voices.edge ?? [] : voices.native;
-  const match = available.find(voice => voice.identifier === value) ?? available.find(voice => voice.name === value)
-    ?? available.find(voice => voice.aliases?.includes(value));
+  const fish = value.startsWith('fish:');
+  const available = value.startsWith('edge:') ? voices.edge ?? [] : fish ? voices.fish : voices.native;
+  const key = fish ? value.toLowerCase() : value;
+  const match = available.find(voice => voice.identifier === key) ?? available.find(voice => voice.name === key)
+    ?? available.find(voice => voice.aliases?.includes(key));
   return match ? voiceLabel(match) : value;
 }
 
@@ -55,25 +59,37 @@ export function VoicePicker({label, empty, value, onChange, voices}: {
 }) {
   const native = options(voices.native);
   const edge = options(voices.edge ?? []);
-  const all = [...native, ...edge];
+  const fish = options(voices.fish);
+  const all = [...native, ...edge, ...fish];
+  const fishValue = value.startsWith('fish:') ? value.toLowerCase() : undefined;
+  const customFish = fishValue !== undefined && fishValue !== 'fish:default' && !fish.some(voice => voiceKey(voice) === fishValue);
+  const selectedValue = customFish ? 'fish:' : fishValue ?? value;
   const alias = all.find(voice => voice.name === value || voice.aliases?.includes(value));
   return <div className="voice-picker">
     <Field label={label}>
       <span className="select-wrap">
-        <select value={value} onChange={event => onChange(event.target.value)}>
+        <select value={selectedValue} onChange={event => onChange(event.target.value)}>
           <option value="">{empty}</option>
-          {value && !all.some(voice => voiceKey(voice) === value) && <option value={value}>{alias ? voiceLabel(alias) : value}</option>}
+          {value && !customFish && !all.some(voice => voiceKey(voice) === value) && <option value={value}>{alias ? voiceLabel(alias) : value}</option>}
           {native.length > 0 && <optgroup label="系统音色">{native.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}</optgroup>}
           {edge.length > 0 && <optgroup label="Edge 在线音色">{edge.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}</optgroup>}
+          {(fish.length > 0 || customFish) && <optgroup label="Fish Audio 在线音色">
+            {fish.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}
+            <option value="fish:">自定义音色</option>
+          </optgroup>}
         </select>
         <ChevronDown size={16} aria-hidden="true" />
       </span>
     </Field>
+    {customFish && <Field label="Fish Audio 音色 ID" hint="在 Fish Audio 的音色页面复制 Model ID。">
+      <input spellCheck={false} value={value.slice(5)} onChange={event => onChange('fish:' + event.target.value.trim())} />
+    </Field>}
     {voices.nativeError && <p className="field-error" role="alert">系统音色读取失败：{voices.nativeError}</p>}
     {voices.edge === null && <button type="button" className="text-button" disabled={voices.edgeLoading} onClick={voices.loadEdge}>
       <Cloud size={16} />{voices.edgeLoading ? '正在加载 Edge 音色…' : '加载 Edge 在线音色'}
     </button>}
     {voices.edgeError && <p className="field-error" role="alert">{voices.edgeError}</p>}
+    {voices.fishError && <p className="field-error" role="alert">Fish Audio 音色读取失败：{voices.fishError}</p>}
   </div>;
 }
 

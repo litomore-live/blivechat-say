@@ -11,6 +11,8 @@ import {localDate, openVoiceState, voiceDatabasePath} from '../src/voice-state.j
 import {createVoiceCatalog} from '../src/voice-selection.js';
 import {loadConfig} from '../src/config.js';
 import {watchConfig} from '../src/watch-config.js';
+import {listVoices} from '../src/voice-service.js';
+import {fishVoice} from '../src/fish-audio.js';
 
 const voices = [
   {name: 'Tingting', identifier: 'zh-voice', languageCode: 'zh_CN'},
@@ -41,17 +43,20 @@ test('validates and atomically saves UI changes for a running plugin without ove
   t.after(() => settings.close());
   const {data: state} = await api('settings');
   assert.equal(state.config.events.like, false);
+  assert.equal(state.config.allowFishAudioVoiceCommands, false);
   state.config.default.voice = 'missing-voice';
   assert.equal((await api('settings', 'PUT', state)).status, 400);
   assert.equal((await api('settings')).data.revision, state.revision);
 
   state.config.default.voice = 'zh-voice';
   state.config.events.enter = false;
+  state.config.allowFishAudioVoiceCommands = true;
   state.config.users = {Alice: {voice: 'en-voice', spokenName: '艾莉丝'}};
   const saved = await api('settings', 'PUT', state);
   assert.equal(saved.status, 200);
   for (let i = 0; i < 40 && settings.config.events.enter; i++) await setTimeout(15);
   assert.equal(settings.config.events.enter, false);
+  assert.equal(settings.config.allowFishAudioVoiceCommands, true);
   assert.equal(settings.config.users.Alice.voice, 'en-voice');
   assert.deepEqual(settings.config.ignoredUsers, ['Bob']);
 
@@ -65,15 +70,50 @@ test('validates and atomically saves UI changes for a running plugin without ove
 test('lists each voice source and previews unsaved options with the selected voice', async t => {
   const calls = [];
   const {api, path} = await setup(t, {}, {
-    list: async source => voices.filter(voice => (voice.engine === 'edge') === (source === 'edge')),
+    list: async source => source === 'fish' ? listVoices(source)
+      : voices.filter(voice => (voice.engine === 'edge') === (source === 'edge')),
     play: async (...args) => { calls.push(args); },
   });
   assert.equal((await api('voices')).data.length, 2);
   assert.equal((await api('voices?source=edge')).data[0].identifier, 'edge:zh-CN-XiaoxiaoNeural');
+  assert.equal((await api('voices?source=fish')).data[0].identifier, 'fish:default');
   const preview = await api('preview', 'POST', {text: 'abc', settings: {default: {voice: 'zh-voice', rate: 120, replacements: {abc: 'hello'}}}});
   assert.equal(preview.status, 200);
   assert.deepEqual(calls, [['hello', {skipRunningCheck: true, voice: 'zh-voice', rate: 120}]]);
   assert.equal(await readFile(path, 'utf8'), '{}');
+});
+
+test('saves and removes audio settings in SQLite and reloads them in the plugin', async t => {
+  const id = '0123456789abcdef0123456789abcdef';
+  const voice = `fish:${id}`;
+  const input = {default: {voice}};
+  const configured = async () => [...voices, fishVoice(voice)];
+  const {api, path} = await setup(t, input, {configured, lookupFish: async id => `Voice ${id}`});
+  const settings = await watchConfig({path, getVoices: configured, intervalMs: 15, log() {}});
+  t.after(() => settings.close());
+  assert.equal((await api('fish-model?id=bad')).status, 400);
+  assert.deepEqual((await api('fish-model?id=' + id.toUpperCase())).data, {title: `Voice ${id}`});
+  const {data: initial} = await api('settings');
+  assert.deepEqual(initial.config.fishAudioVoices, {});
+  const save = (revision, fishAudioVoices) => api('audio-settings', 'PUT', {
+    revision, fishAudioVoices, playbackGains: {fish: 1.6},
+  });
+  for (const invalid of [{bad: 'Invalid ID'}, {[id]: 'One', [id.toUpperCase()]: 'Duplicate'}]) {
+    assert.equal((await save(initial.audioRevision, invalid)).status, 400);
+  }
+  const added = await save(initial.audioRevision, {[id.toUpperCase()]: ' Studio '});
+  assert.equal(added.status, 200);
+  assert.deepEqual(added.data.fishAudioVoices, {[id]: 'Studio'});
+  for (let i = 0; i < 40 && !settings.config.fishAudioVoices[id]; i++) await setTimeout(15);
+  assert.deepEqual(settings.config.fishAudioVoices, {[id]: 'Studio'});
+  assert.equal(settings.config.default.playbackGains.fish, 1.6);
+  assert.equal((await save(initial.audioRevision, {})).status, 409);
+  const removed = await save(added.data.revision, {});
+  assert.equal(removed.status, 200);
+  const {data: latest} = await api('settings');
+  assert.deepEqual(latest.config.fishAudioVoices, {});
+  assert.equal(latest.config.default.voice, voice);
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), input);
 });
 
 test('reads committed viewer choices and daily usage without creating or saving runtime state in JSON', async t => {

@@ -9,6 +9,7 @@ import {watchConfig} from '../src/watch-config.js';
 import {openVoiceState} from '../src/voice-state.js';
 import {SpeechQueue} from '../src/queue.js';
 import {createVoiceCatalog} from '../src/voice-selection.js';
+import {fishVoice} from '../src/fish-audio.js';
 
 const installedVoices = async () => [{name: 'Tingting'}, {name: 'Meijia'},
   {name: 'Siri Voice 2 (zh-CN)', identifier: 'siri-id', aliases: ['Siri']}];
@@ -190,6 +191,35 @@ test('voice changes persist separately, preserve JSON edits and count successful
   assert.deepEqual(settings.config.users.Alice.voiceChangeUsage, {date: '2026-12-06', count: 1, limit: 2, inherited: true});
 });
 
+test('Fish Audio chat voice changes require opt-in for viewers and the broadcaster', async t => {
+  const path = await fixture(t);
+  const custom = 'fish:0123456789abcdef0123456789abcdef';
+  const original = {ownerRoomId: 123, users: {Pinned: {voice: custom}}};
+  await writeFile(path, JSON.stringify(original));
+  const getVoices = async () => [...await installedVoices(), fishVoice('fish:default'), fishVoice(custom)];
+  const settings = await watchConfig({path, getVoices, log() {}, intervalMs: 60_000});
+  t.after(() => settings.close());
+  assert.equal(settings.config.allowFishAudioVoiceCommands, false);
+  assert.throws(() => validateConfig({allowFishAudioVoiceCommands: 'false'}), /必须是布尔值/u);
+  await assert.rejects(settings.setUserVoice('Alice', 'fish:default'), /已关闭/u);
+  await assert.rejects(settings.setUserVoice('Bob', custom, original.ownerRoomId), /已关闭/u);
+  assert.equal(settings.config.users.Alice, undefined);
+  assert.equal(settings.config.users.Bob, undefined);
+  assert.equal(settings.config.users.Pinned.voice, custom);
+
+  await settings.setUserVoice('Alice', 'Tingting');
+  await writeFile(path, JSON.stringify({...original, allowFishAudioVoiceCommands: true}));
+  await settings.setUserVoice('Alice', 'fish:default');
+  await settings.setUserVoice('Bob', custom, original.ownerRoomId);
+  assert.equal(settings.config.users.Alice.voice, 'fish:default');
+  assert.equal(settings.config.users.Bob.voice, custom);
+
+  await writeFile(path, JSON.stringify({...original, allowFishAudioVoiceCommands: false}));
+  await assert.rejects(settings.setUserVoice('Alice', custom), /已关闭/u);
+  assert.equal(settings.config.users.Alice.voice, 'fish:default');
+  assert.equal(settings.config.users.Alice.voiceChangeUsage.count, 2);
+});
+
 test('editing an effective voice limit resets usage even if the limit is changed back before the next command', async t => {
   const path = await fixture(t);
   await writeFile(path, JSON.stringify({users: {Bob: {dailyVoiceChangeLimit: 1}}}));
@@ -318,6 +348,29 @@ test('imports only tracked voices, preserves the original backup and retries wit
   assert.equal(state.effectiveConfig(rules).users.Alice.voice, 'Tingting');
   assert.equal(state.effectiveConfig(rules).users.Alice.voiceChangeUsage.count, 3);
   assert.equal(state.migrate().migrated, 0);
+});
+
+test('migrates legacy audio settings after backing up JSON and preserves newer SQLite edits on retry', async t => {
+  const path = await fixture(t);
+  const id = '0123456789abcdef0123456789abcdef';
+  const original = {default: {voice: 'Tingting', playbackGains: {fish: 1.6}}, fishAudioVoices: {[id]: 'Studio'}};
+  await writeFile(path, JSON.stringify(original));
+  const state = openVoiceState(path);
+  t.after(() => state.close());
+
+  state.migrateAudioSettings({keepConfig: true});
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), original);
+  const rules = await loadConfig(path);
+  const audio = state.audioSettings(rules);
+  assert.deepEqual(audio.fishAudioVoices, {[id]: 'Studio'});
+  assert.deepEqual(audio.playbackGains, {native: 1, edge: 1, fish: 1.6});
+  const saved = state.saveAudioSettings(rules, {fishAudioVoices: {}, playbackGains: {native: 0.7, edge: 1, fish: 0.8}}, audio.revision);
+
+  const backup = state.migrateAudioSettings();
+  assert.deepEqual(JSON.parse(await readFile(backup, 'utf8')), original);
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), {default: {voice: 'Tingting'}});
+  assert.deepEqual(state.audioSettings(await loadConfig(path)), saved);
+  assert.equal(state.migrateAudioSettings(), undefined);
 });
 
 test('independent connections share the quota and owner changes preserve the remaining allowance', async t => {

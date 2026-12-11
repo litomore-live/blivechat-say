@@ -8,30 +8,40 @@ type Viewer = {
   voiceChangeUsage?: unknown;
 };
 
+export type PlaybackSource = 'native' | 'edge' | 'fish';
+
 type Speech = {
   voice: string;
   rate: number | null;
   audioDevice: string;
   volume: number | null;
+  playbackGains: Record<PlaybackSource, number>;
   replacements: Record<string, string>;
   dailyVoiceChangeLimit: number;
 };
 
 type Config = {
   default: Speech;
+  fishAudioVoices: Record<string, string>;
   users: Record<string, Viewer>;
   events: Record<EventKey, boolean>;
   ignoredUsers: string[];
   ignoredEnterUsers: string[];
   roomIds: number[];
   ownerRoomId: number | null;
+  allowFishAudioVoiceCommands: boolean;
   followWebFallback: boolean;
   maxQueueSize: number;
   maxAgeSeconds: number;
   maxLength: number;
 };
 
-export type Snapshot = {config: Config; path: string; revision: string; platform: 'darwin' | 'win32'};
+export type Snapshot = {config: Config; path: string; revision: string; audioRevision: string; platform: 'darwin' | 'win32'};
+export type AudioSettings = {
+  fishAudioVoices: Config['fishAudioVoices'];
+  playbackGains: Speech['playbackGains'];
+  revision: string;
+};
 export type ViewerVoiceState = Record<string, {voice: string | null; usedToday: number; limit: number}>;
 export type Voice = {
   name: string;
@@ -46,9 +56,10 @@ export type Voice = {
 
 export type Replacement = {id: string; original: string; reading: string};
 export type ViewerDraft = Omit<Viewer, 'replacements'> & {replacements?: Replacement[]};
-type SpeechDraft = Omit<Speech, 'replacements' | 'dailyVoiceChangeLimit'> & {
+type SpeechDraft = Omit<Speech, 'replacements' | 'dailyVoiceChangeLimit' | 'playbackGains'> & {
   replacements: Replacement[];
   dailyVoiceChangeLimit: number | null;
+  playbackGains: Record<PlaybackSource, number | null>;
 };
 
 export type Draft = Omit<Config, 'default' | 'users' | 'roomIds' | 'maxQueueSize' | 'maxAgeSeconds' | 'maxLength'> & {
@@ -90,10 +101,24 @@ function required(value: number | null, label: string) {
   return value;
 }
 
+export function audioSettings(draft: Draft) {
+  const {native, edge, fish} = draft.default.playbackGains;
+  return {fishAudioVoices: draft.fishAudioVoices, playbackGains: {native: native ?? 1, edge: edge ?? 1, fish: fish ?? 1}};
+}
+
+export function withoutAudioSettings<T extends {fishAudioVoices: unknown; default: {playbackGains: unknown}}>(config: T) {
+  const {fishAudioVoices, default: {playbackGains, ...speech}, ...rules} = config;
+  return {...rules, default: speech};
+}
+
 export function previewSettings(draft: Draft) {
-  const {replacements, dailyVoiceChangeLimit, ...speech} = draft.default;
+  const {replacements, dailyVoiceChangeLimit, playbackGains, ...speech} = draft.default;
   const maxLength = required(draft.maxLength, '最大播报字数');
-  return {default: {...speech, replacements: toReplacements(replacements, '全局自定义读音')}, maxLength};
+  const audio = audioSettings(draft);
+  return {
+    default: {...speech, playbackGains: audio.playbackGains, replacements: toReplacements(replacements, '全局自定义读音')},
+    maxLength, fishAudioVoices: audio.fishAudioVoices,
+  };
 }
 
 export function toConfig(draft: Draft): Config {

@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {userSettings, validateConfig} from './config.js';
@@ -22,6 +22,23 @@ function quota(config, author) {
 }
 
 const selectViewers = 'SELECT * FROM viewer_voices';
+
+function replaceConfig(path, raw, input) {
+  const temporary = path + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(temporary, JSON.stringify(input, null, 2) + '\n', {flag: 'wx', mode: statSync(path).mode});
+    if (readFileSync(path, 'utf8') !== raw) throw new Error('配置在迁移期间已变更，请重新运行迁移');
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, {force: true});
+  }
+}
+
+const settingsFromConfig = config => ({fishAudioVoices: config.fishAudioVoices, playbackGains: config.default.playbackGains});
+function settingsRevision({fishAudioVoices, playbackGains}) {
+  const values = [Object.entries(fishAudioVoices).sort(), Object.entries(playbackGains).sort()];
+  return createHash('sha256').update(JSON.stringify(values)).digest('hex');
+}
 
 function usageToday(row, date, limit, inherited) {
   return row?.usage_date === date && row.daily_limit === limit && row.inherited === inherited ? row.used : 0;
@@ -59,6 +76,13 @@ export function openVoiceState(configPath) {
         author TEXT PRIMARY KEY NOT NULL, voice TEXT, usage_date TEXT NOT NULL,
         used INTEGER NOT NULL CHECK (used >= 0), daily_limit INTEGER NOT NULL CHECK (used <= daily_limit),
         inherited INTEGER NOT NULL CHECK (inherited IN (0, 1))
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS voice_library (
+        source TEXT NOT NULL, model_id TEXT NOT NULL, display_name TEXT NOT NULL,
+        PRIMARY KEY (source, model_id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS playback_gains (
+        source TEXT PRIMARY KEY NOT NULL, gain REAL NOT NULL CHECK (gain >= 0 AND gain <= 2)
       ) STRICT`);
     const all = db.prepare(selectViewers);
     const one = db.prepare('SELECT * FROM viewer_voices WHERE author = ?');
@@ -69,6 +93,14 @@ export function openVoiceState(configPath) {
     const update = db.prepare('UPDATE viewer_voices SET voice = ?, usage_date = ?, used = ?, daily_limit = ?, inherited = ? WHERE author = ?');
     const reset = db.prepare('UPDATE viewer_voices SET used = 0, daily_limit = ?, inherited = ? WHERE author = ?');
     const version = db.prepare('PRAGMA data_version');
+    const audioRows = db.prepare(`
+      SELECT COUNT(*) AS count, json_group_object(source, gain ORDER BY source) AS gains,
+        (SELECT json_group_object(model_id, display_name ORDER BY model_id)
+         FROM voice_library WHERE source = 'fish') AS voices
+      FROM playback_gains`);
+    const addModel = db.prepare("INSERT INTO voice_library (source, model_id, display_name) VALUES ('fish', ?, ?)");
+    const setGain = db.prepare(`
+      INSERT INTO playback_gains (source, gain) VALUES (?, ?) ON CONFLICT(source) DO UPDATE SET gain = excluded.gain`);
 
     function transaction(operation) {
       db.exec('BEGIN IMMEDIATE');
@@ -80,6 +112,51 @@ export function openVoiceState(configPath) {
         db.exec('ROLLBACK');
         throw error;
       }
+    }
+
+    function readAudioSettings() {
+      const {count, voices, gains} = audioRows.get();
+      if (count) return {fishAudioVoices: JSON.parse(voices), playbackGains: JSON.parse(gains)};
+    }
+
+    function writeAudioSettings({fishAudioVoices, playbackGains}) {
+      db.exec("DELETE FROM voice_library WHERE source = 'fish'");
+      for (const [id, name] of Object.entries(fishAudioVoices)) addModel.run(id, name);
+      for (const [source, gain] of Object.entries(playbackGains)) setGain.run(source, gain);
+    }
+
+    function audioSettings(rules) {
+      const settings = readAudioSettings() ?? settingsFromConfig(rules);
+      return {...settings, revision: settingsRevision(settings)};
+    }
+
+    function saveAudioSettings(rules, settings, revision) {
+      return transaction(() => {
+        if (audioSettings(rules).revision !== revision) return;
+        writeAudioSettings(settings);
+        return audioSettings(rules);
+      });
+    }
+
+    function migrateAudioSettings({keepConfig = false} = {}) {
+      const raw = readFileSync(path, 'utf8');
+      const input = JSON.parse(raw);
+      if (!Object.hasOwn(input, 'fishAudioVoices') && !Object.hasOwn(input.default ?? {}, 'playbackGains')) return;
+      const settings = settingsFromConfig(validateConfig(input));
+      transaction(() => {
+        if (!readAudioSettings()) writeAudioSettings(settings);
+      });
+      if (keepConfig) return;
+      const backup = path + '.before-sqlite-' + randomUUID() + '.bak';
+      writeFileSync(backup, raw, {flag: 'wx', mode: 0o600});
+      delete input.fishAudioVoices;
+      if (input.default) delete input.default.playbackGains;
+      replaceConfig(path, raw, input);
+      return backup;
+    }
+
+    function withAudioSettings(rules, {fishAudioVoices, playbackGains} = audioSettings(rules)) {
+      return {...rules, fishAudioVoices, default: {...rules.default, playbackGains}};
     }
 
     function migrate({importInitialVoices = false} = {}) {
@@ -109,14 +186,7 @@ export function openVoiceState(configPath) {
         }
       });
       // Commit the import first. A retry after an interrupted cleanup preserves newer SQLite choices.
-      const temporary = path + '.' + randomUUID() + '.tmp';
-      try {
-        writeFileSync(temporary, JSON.stringify(input, null, 2) + '\n', {flag: 'wx', mode: statSync(path).mode});
-        if (readFileSync(path, 'utf8') !== raw) throw new Error('配置在迁移期间已变更，请重新运行迁移');
-        renameSync(temporary, path);
-      } finally {
-        rmSync(temporary, {force: true});
-      }
+      replaceConfig(path, raw, input);
       return {migrated: legacy.length, databasePath, backup};
     }
 
@@ -129,7 +199,7 @@ export function openVoiceState(configPath) {
         if (viewer.voice === undefined && row.voice !== null) viewer.voice = row.voice;
         Object.defineProperty(users, row.author, {value: viewer, enumerable: true, configurable: true});
       }
-      return {...rules, users};
+      return withAudioSettings({...rules, users});
     }
 
     function syncRules(rules, date) {
@@ -161,7 +231,7 @@ export function openVoiceState(configPath) {
       });
     }
 
-    return {migrate, effectiveConfig, syncRules, changeVoice,
+    return {migrate, migrateAudioSettings, audioSettings, saveAudioSettings, withAudioSettings, effectiveConfig, syncRules, changeVoice,
       version: () => version.get().data_version, close: () => db.close()};
   } catch (error) {
     db.close();

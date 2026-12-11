@@ -1,7 +1,7 @@
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
-import {AudioLines, ChevronRight, CircleHelp, Headphones, ListFilter, LockKeyhole, Mic2, Play, Plus, Radio, SlidersHorizontal, Trash2, UsersRound} from 'lucide-react';
+import {AudioLines, ChevronRight, CircleHelp, Headphones, Library, ListFilter, LockKeyhole, Mic2, Play, Plus, Radio, SlidersHorizontal, Trash2, UsersRound} from 'lucide-react';
 import {displayVoice, Field, NameList, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
-import {previewSettings, request, type Draft, type EventKey, type Snapshot, type ViewerDraft, type ViewerVoiceState} from './settings';
+import {previewSettings, request, type Draft, type EventKey, type PlaybackSource, type Snapshot, type ViewerDraft, type ViewerVoiceState} from './settings';
 
 const wave = [7, 13, 22, 12, 30, 43, 23, 12, 36, 58, 41, 22, 63, 88, 52, 33, 48, 67, 29, 43, 75, 100, 56, 34, 51, 23, 34, 62, 81, 46, 29, 47, 62, 33, 18, 27, 38, 20, 12, 18, 9];
 
@@ -35,6 +35,78 @@ function Card({title, hint, icon, children, className = ''}: {title: string; hin
 }
 
 type PanelProps = {draft: Draft; change: (update: Partial<Draft>) => void};
+
+const playbackSources: {key: PlaybackSource; label: string}[] = [
+  {key: 'native', label: 'macOS 系统语音'},
+  {key: 'edge', label: 'Edge TTS'},
+  {key: 'fish', label: 'Fish Audio'},
+];
+
+function FishAudioModels({models, onChange}: {models: Draft['fishAudioVoices']; onChange: (models: Draft['fishAudioVoices']) => void}) {
+  const [modelId, setModelId] = useState('');
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const entries = Object.entries(models);
+
+  function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id = modelId.trim().toLowerCase();
+    if (!/^[a-f0-9]{32}$/u.test(id)) return setError('请输入 32 位十六进制 Model ID。');
+    if (Object.hasOwn(models, id)) return setError('这个 Model ID 已在列表中。');
+    onChange({...models, [id]: name.trim()});
+    setModelId('');
+    setName('');
+    setError('');
+  }
+
+  function remove(id: string) {
+    const next = {...models};
+    delete next[id];
+    setError('');
+    onChange(next);
+  }
+
+  async function getName() {
+    const id = modelId.trim().toLowerCase();
+    if (!/^[a-f0-9]{32}$/u.test(id)) return setError('请输入 32 位十六进制 Model ID。');
+    setError('');
+    setLookingUp(true);
+    try {
+      const {title} = await request<{title: string}>(`fish-model?id=${id}`);
+      setName(title);
+    } catch (error) {
+      setError(`${(error as Error).message}。你也可以手动填写名称。`);
+    } finally {
+      setLookingUp(false);
+    }
+  }
+
+  return <Card title="Fish Audio 音色库" hint="从 Fish Audio 的音色页面复制 Model ID，添加后即可在音色下拉框中选择。" icon={<Library size={18} />} className="full-width">
+    <form onSubmit={add} className="fish-model-form">
+      <div className="field-grid">
+        <Field label="Model ID"><input disabled={lookingUp} value={modelId} spellCheck={false} autoComplete="off" onChange={event => {
+          setModelId(event.target.value);
+          setError('');
+        }} /></Field>
+        <Field label="显示名称（可选）"><input disabled={lookingUp} value={name} onChange={event => setName(event.target.value)} /></Field>
+      </div>
+      <div className="preview-footer">
+        <button type="button" className="button button-small" onClick={getName} disabled={lookingUp || !modelId.trim()}>
+          {lookingUp ? '正在获取名称…' : '获取名称'}
+        </button>
+        <button className="button button-small" disabled={lookingUp || !modelId.trim()}><Plus size={16} />添加音色</button>
+      </div>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </form>
+    {entries.length > 0 && <ul className="fish-model-list">
+      {entries.map(([id, label]) => <li key={id}>
+        <span>{label && <strong>{label}</strong>}<code className="hint">{id}</code></span>
+        <button type="button" className="text-button danger" aria-label={`删除 ${label || id}`} onClick={() => remove(id)}><Trash2 size={16} />删除</button>
+      </li>)}
+    </ul>}
+  </Card>;
+}
 
 export function VoicePanel({draft, change, platform, voices}: PanelProps & {platform: Snapshot['platform']; voices: VoiceOptions}) {
   const [sample, setSample] = useState('欢迎来到直播间！今天想聊些什么？');
@@ -76,9 +148,17 @@ export function VoicePanel({draft, change, platform, voices}: PanelProps & {plat
           <span className="hint">声音从本机播放</span>
         </div>
         {speech.voice.startsWith('edge:') && <p className="hint">试听文本会发送给 Microsoft 进行语音合成。</p>}
+        {speech.voice.startsWith('fish:') && <p className="hint">试听文本会发送给 Fish Audio 进行语音合成。</p>}
         {result && <p className={result.error ? 'field-error' : 'success'} role={result.error ? 'alert' : 'status'}>{result.text}</p>}
       </form>
     </Card>
+    {!win && <Card title="播放音量" hint="按来源调整播放音量。1 为原始音量，0 为静音，最大为 2。" icon={<SlidersHorizontal size={18} />} className="full-width">
+      <div className="field-grid gain-grid">
+        {playbackSources.map(({key, label}) => <NumberField key={key} label={label} min={0} max={2} step="any" placeholder="1"
+          value={speech.playbackGains[key]} onChange={gain => update({playbackGains: {...speech.playbackGains, [key]: gain}})} />)}
+      </div>
+    </Card>}
+    <FishAudioModels models={draft.fishAudioVoices} onChange={fishAudioVoices => change({fishAudioVoices})} />
     <Card title="全局自定义读音" hint="替换弹幕和醒目留言中的原文。读音留空时，略过对应原文。" icon={<SlidersHorizontal size={18} />} className="full-width">
       <ReplacementEditor items={speech.replacements} onChange={replacements => update({replacements})} />
     </Card>
@@ -204,6 +284,8 @@ export function ViewersPanel({draft, change, voices, saved, viewerState, viewerE
         onChange={dailyVoiceChangeLimit => change({default: {...draft.default, dailyVoiceChangeLimit}})} />
       <NumberField label="主播直播间号" hint="允许该房间的主播通过弹幕命令为观众换音。" value={draft.ownerRoomId}
         min={1} placeholder="留空时停用" onChange={ownerRoomId => change({ownerRoomId})} />
+      <Switch label="允许用 /voice 选择 Fish Audio" hint="适用于观众自选和主播代选。"
+        checked={draft.allowFishAudioVoiceCommands} onChange={allowFishAudioVoiceCommands => change({allowFishAudioVoiceCommands})} />
     </Card>
   </div>;
 }

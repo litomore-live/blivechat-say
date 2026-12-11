@@ -2,10 +2,11 @@ import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync, renameSync} from 'node:fs';
 import {readFile, realpath, rm, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, join} from 'node:path';
-import {validateConfig, validateVoices} from './config.js';
+import {configFileSettings, validateConfig, validateVoices} from './config.js';
+import {isFishModelId, lookupFishModel} from './fish-audio.js';
 import {previewSpeech} from './speech.js';
 import {createVoiceCatalog} from './voice-selection.js';
-import {readViewerVoiceState} from './voice-state.js';
+import {openVoiceState, readViewerVoiceState} from './voice-state.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -61,9 +62,20 @@ async function saveConfig(path, config, revision) {
   return revisionOf(contents);
 }
 
-export function createUiApi(path, {platform = process.platform, list, configured, play}) {
+export function createUiApi(path, {platform = process.platform, list, configured, play, lookupFish = lookupFishModel}) {
   let previewing = false;
   const validate = input => validateConfig(input, platform);
+  function withState(operation) {
+    const state = openVoiceState(path);
+    try { return operation(state); }
+    finally { state.close(); }
+  }
+  function snapshot(config, revision) {
+    return withState(state => {
+      const audio = state.audioSettings(config);
+      return {config: state.withAudioSettings(config, audio), revision, audioRevision: audio.revision, platform, path};
+    });
+  }
 
   return async (request, response, next) => {
     if (!request.url?.startsWith('/api/')) return next();
@@ -79,23 +91,44 @@ export function createUiApi(path, {platform = process.platform, list, configured
         case 'GET /api/settings': {
           const contents = await readFile(path, 'utf8');
           const config = validate(JSON.parse(contents));
-          return json(response, 200, {config, revision: revisionOf(contents), platform, path});
+          return json(response, 200, snapshot(config, revisionOf(contents)));
         }
         case 'GET /api/voices': {
           const source = url.searchParams.get('source') ?? 'native';
-          if (!['native', 'edge'].includes(source)) throw new HttpError(400, '未知音色来源');
+          if (!['native', 'edge', 'fish'].includes(source)) throw new HttpError(400, '未知音色来源');
           return json(response, 200, await list(source));
         }
         case 'GET /api/viewer-state': {
           const config = validate(JSON.parse(await readFile(path, 'utf8')));
           return json(response, 200, readViewerVoiceState(path, config));
         }
+        case 'GET /api/fish-model': {
+          const id = url.searchParams.get('id');
+          if (!id || !isFishModelId(id)) throw new HttpError(400, '请输入 32 位十六进制 Model ID');
+          return json(response, 200, {title: await lookupFish(id.toLowerCase())});
+        }
         case 'PUT /api/settings': {
           const {config: input, revision} = await body(request);
-          checkRevision(await readFile(path, 'utf8'), revision);
+          const contents = await readFile(path, 'utf8');
+          checkRevision(contents, revision);
+          const stored = JSON.parse(contents);
           const config = validate(input);
-          validateVoices(config, createVoiceCatalog(await configured(config)));
-          return json(response, 200, {config, revision: await saveConfig(path, config, revision), platform, path});
+          const fileSettings = configFileSettings(config, stored);
+          const rules = validate(fileSettings);
+          const effective = withState(state => state.withAudioSettings(rules));
+          validateVoices(effective, createVoiceCatalog(await configured(effective)));
+          return json(response, 200, snapshot(rules, await saveConfig(path, fileSettings, revision)));
+        }
+        case 'PUT /api/audio-settings': {
+          const {fishAudioVoices, playbackGains, revision} = await body(request);
+          if (fishAudioVoices === undefined || playbackGains === undefined) throw new HttpError(400, '缺少音色库或播放音量设置');
+          const config = validate({fishAudioVoices, default: {playbackGains}});
+          const rules = validate(JSON.parse(await readFile(path, 'utf8')));
+          const saved = withState(state => state.saveAudioSettings(rules, {
+            fishAudioVoices: config.fishAudioVoices, playbackGains: config.default.playbackGains,
+          }, revision));
+          if (!saved) throw new HttpError(409, '音色库或播放音量已在别处修改。请重新载入后再保存。');
+          return json(response, 200, saved);
         }
         case 'POST /api/preview': {
           if (previewing) throw new HttpError(409, '正在试听，请等播放结束');
