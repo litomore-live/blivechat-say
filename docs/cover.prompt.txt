@@ -1,6 +1,6 @@
 Create an editable English-language SVG cover for the blivechat-say README. Use a 1120 × 534 viewBox and keep all text as SVG text. The cover should help a reader trace one Bilibili Live chat message from the viewer to the speaker.
 
-Use a two-part layout inspired by a printed speaker cabinet. In the cream top band, set the small project name “blivechat-say” above the headline “From chat to speech.” and the subtitle “System voices and Edge TTS for Bilibili Live”. Place a cropped speaker cone on the right over a diagonal vermilion panel. Draw the cone with eccentric rings and a halftone grille.
+Use a two-part layout inspired by a printed speaker cabinet. In the cream top band, set the small project name “blivechat-say” above the headline “From chat to speech.” and the subtitle “System voices, Edge TTS & Fish Audio for Bilibili Live”. Place a cropped speaker cone on the right over a diagonal vermilion panel. Draw the cone with eccentric rings and a halftone grille.
 
 Use a charcoal dotted background for the diagram below. Arrange three columns from left to right with lime connectors, monospaced section labels, and high-contrast sans-serif text.
 
@@ -8,6 +8,6 @@ In “LIVE INPUT”, show Alice sending “Hello!” on Bilibili Live. Connect t
 
 In “NODE.JS PLUGIN”, stack “Filter & format”, “Speech queue”, and “Voice selection”. Brief captions should explain language detection and phrasing, skipping repeats and expired messages, and matching user settings and language.
 
-In “SPEECH ENGINE”, connect voice selection to “LitoMove Live Voices”. Fork a single line from it into two alternative routes of equal prominence. Label the first “System voices” with “macOS (including Siri) or Windows”. Label the second “Edge TTS” with “Online synthesis by Microsoft”. At the bottom, use a speaker icon and the caption “Host plays ‘Alice says, Hello!’” to show the shared playback destination.
+Under “SPEECH ENGINE”, connect voice selection to “Synthesize speech”. Branch into three equally prominent routes. Label the first “System voices” with “macOS (including Siri) or Windows”. Label the second “Edge TTS” with “Online synthesis by Microsoft”. Label the third “Fish Audio” with “S3 Pro Free · online synthesis”. Join the three routes at a shared playback destination with a speaker icon and the caption “Host plays ‘Alice says, Hello!’”.
 
-Use cream #f5f1df, vermilion #ec6543, charcoal #21241f, and pale lime #eafa9d. Keep labels clear at README width, leave the connectors unobstructed, and include a descriptive SVG title and accessible description covering both synthesis routes.
+Use cream #f5f1df, vermilion #ec6543, charcoal #21241f, and pale lime #eafa9d. Keep labels clear at README width, leave the connectors unobstructed, and include a descriptive SVG title and accessible description covering all three synthesis routes.

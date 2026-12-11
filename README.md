@@ -1,6 +1,6 @@
 # blivechat-say
 
-![Alice sends “Hello!” in Bilibili Live. The plugin queues the message and selects a voice. LitoMove Live Voices synthesizes “Alice says, Hello!” using a macOS or Windows system voice or Microsoft Edge TTS online. The host plays the audio.](docs/cover.svg)
+![Alice sends “Hello!” in Bilibili Live. The plugin queues the message and selects a voice. A macOS or Windows system voice, Microsoft Edge TTS, or Fish Audio S3 Pro Free synthesizes “Alice says, Hello!” The host plays the audio.](docs/cover.svg)
 
 `blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Speech synthesis supports installed system voices, Microsoft Edge and Fish Audio S3 Pro Free. If the backend runs on a remote server or in a container, audio output belongs to that host.
 

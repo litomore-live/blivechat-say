@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="534" viewBox="0 0 1120 534" lang="en" role="img" aria-labelledby="title desc">
   <title id="title">blivechat-say · From chat to speech</title>
-  <desc id="desc">Alice sends “Hello!” in Bilibili Live. The blivechat host forwards the event over a local WebSocket. The Node.js plugin formats the announcement, queues it and selects a voice. LitoMove Live Voices uses either a system voice on macOS or Windows, or Microsoft Edge TTS for online synthesis. In both cases the host plays “Alice says, Hello!”</desc>
+  <desc id="desc">Alice sends “Hello!” in Bilibili Live. The blivechat host forwards the event over a local WebSocket. The Node.js plugin formats the announcement, queues it and selects a voice. The plugin uses a macOS or Windows system voice, Microsoft Edge TTS, or Fish Audio S3 Pro Free to synthesize speech. The host plays “Alice says, Hello!”</desc>
   <defs>
     <pattern id="mesh" width="8" height="8" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1.5" fill="#1d201e"/>
@@ -18,6 +18,7 @@
     .mono { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; }
     .label { font-size: 15px; font-weight: 700; letter-spacing: 1.4px; fill: #eafa9d; }
     .module { font-size: 25px; font-weight: 650; }
+    .engine { font-size: 22px; font-weight: 650; }
     .body { font-size: 17px; fill: #d2d5c9; }
     .wire { fill: none; stroke: #eafa9d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow); }
   </style>
@@ -50,7 +51,7 @@
     </g>
     <text x="73" y="46" class="mono" style="fill:#292d24;font-size:19px;font-weight:700">blivechat-say</text>
     <text x="32" y="122" style="fill:#20231e;font-size:70px;letter-spacing:-3px;font-weight:750">From chat to speech.</text>
-    <text x="36" y="159" style="fill:#41473b;font-size:21px">System voices and Edge TTS for Bilibili Live</text>
+    <text x="36" y="159" style="fill:#41473b;font-size:21px">System voices, Edge TTS &amp; Fish Audio for Bilibili Live</text>
   </g>
   <rect x="1" y="188" width="1118" height="335" fill="url(#grid)"/>
   <!-- Input and protocol -->
@@ -82,17 +83,19 @@
   <text x="349" y="396" class="body">Skip repeats and expired messages</text>
   <text x="349" y="462" class="module">Voice selection</text>
   <text x="349" y="489" class="body">Match user settings and language</text>
-  <!-- One voice is selected for each utterance. Both routes play on the host. -->
+  <!-- Each synthesis route leads to playback on the host. -->
   <path class="wire" d="M674 456h23v-174h22"/>
   <text x="727" y="227" class="mono label">SPEECH ENGINE</text>
   <rect x="727" y="250" width="357" height="59" rx="6" fill="#eafa9d"/>
-  <text x="744" y="287" class="module" style="fill:#262b21">LitoMove Live Voices</text>
-  <path d="M738 309v111m0-68h16m-16 68h16" fill="none" stroke="#c6d18e" stroke-width="2"/>
+  <text x="744" y="287" class="module" style="fill:#262b21">Synthesize speech</text>
+  <path d="M738 309v117m0-96h16m-16 48h16m-16 48h16M1073 472V330h-16m16 48h-16m16 48h-16" fill="none" stroke="#c6d18e" stroke-width="2"/>
   <g>
-    <text x="766" y="351" class="module">System voices</text>
-    <text x="766" y="377" class="body">macOS (including Siri) or Windows</text>
-    <text x="766" y="421" class="module">Edge TTS</text>
-    <text x="766" y="447" class="body">Online synthesis by Microsoft</text>
+    <text x="766" y="336" class="engine">System voices</text>
+    <text x="766" y="357" class="body">macOS (including Siri) or Windows</text>
+    <text x="766" y="384" class="engine">Edge TTS</text>
+    <text x="766" y="405" class="body">Online synthesis by Microsoft</text>
+    <text x="766" y="432" class="engine">Fish Audio</text>
+    <text x="766" y="453" class="body">S3 Pro Free · online synthesis</text>
   </g>
   <rect x="727" y="466" width="357" height="44" rx="22" fill="#3e382c"/>
   <path d="M748 486h4l6-5v15l-6-5h-4zm15-3q5 5 0 10" stroke="#ffab87" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
