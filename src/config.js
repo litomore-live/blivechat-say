@@ -23,6 +23,10 @@ function validateVoiceLimit(limit, path) {
   if (!nonnegativeInteger(limit)) throw new Error(`${path} 必须是非负整数`);
 }
 
+function validatePlaybackGain(gain, path) {
+  if (!Number.isFinite(gain) || gain < 0 || gain > 2) throw new Error(`${path} 必须是 0 到 2 的数字`);
+}
+
 function validateReplacements(value, path) {
   if (!isObject(value) || Object.entries(value).some(([key, reading]) => !key.length || typeof reading !== 'string')) {
     throw new Error(`${path} 必须是以非空字符串为键、字符串为值的对象`);
@@ -66,9 +70,7 @@ export function validateConfig(input, platform = process.platform) {
   if (!isObject(gains)) throw new Error('default.playbackGains 必须是对象');
   for (const [source, gain] of Object.entries(gains)) {
     if (!Object.hasOwn(defaults.default.playbackGains, source)) throw new Error(`未知播放音量来源：${source}`);
-    if (!Number.isFinite(gain) || gain < 0 || gain > 2) {
-      throw new Error(`default.playbackGains.${source} 必须是 0 到 2 的数字`);
-    }
+    validatePlaybackGain(gain, `default.playbackGains.${source}`);
   }
   config.default.playbackGains = {...defaults.default.playbackGains, ...gains};
   validateReplacements(config.default.replacements, 'default.replacements');
@@ -107,6 +109,7 @@ export function validateConfig(input, platform = process.platform) {
     for (const [key, value] of Object.entries(settings)) {
       const path = `users[${JSON.stringify(author)}].${key}`;
       if (key === 'replacements') validateReplacements(value, path);
+      else if (key === 'playbackGain') validatePlaybackGain(value, path);
       else if (key === 'dailyVoiceChangeLimit') validateVoiceLimit(value, path);
       else if (key === 'chatBodyOnly') {
         if (typeof value !== 'boolean') throw new Error(`${path} 必须是布尔值`);

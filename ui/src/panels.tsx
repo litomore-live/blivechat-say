@@ -15,7 +15,7 @@ export function Intro({page}: {page: 'voice' | 'events' | 'viewers'}) {
   const info = {
     voice: {title: '音色与试听', subtitle: '设置直播间的默认声音，在本机试听。', icon: AudioLines},
     events: {title: '播报事件', subtitle: '选择哪些直播事件会出声，设置播报队列和房间范围。', icon: Radio},
-    viewers: {title: '观众规则', subtitle: '为观众设置昵称读音、固定音色和静音规则。', icon: UsersRound},
+    viewers: {title: '观众规则', subtitle: '为观众设置昵称读音、音色、音量和静音规则。', icon: UsersRound},
   }[page];
   return <section className="hero" aria-labelledby="page-heading">
     <div className="hero-copy"><info.icon className="hero-icon" size={22} />
@@ -108,20 +108,20 @@ function FishAudioModels({models, onChange}: {models: Draft['fishAudioVoices']; 
   </Card>;
 }
 
-export function VoicePanel({draft, change, platform, voices}: PanelProps & {platform: Snapshot['platform']; voices: VoiceOptions}) {
+function PreviewForm({draft, viewer}: {draft: Draft; viewer?: {name: string; voice: string; playbackGain?: number}}) {
+  const voice = viewer?.voice ?? draft.default.voice;
   const [sample, setSample] = useState('欢迎来到直播间！今天想聊些什么？');
   const [playing, setPlaying] = useState(false);
   const [result, setResult] = useState<{text: string; error?: boolean} | null>(null);
-  const win = platform === 'win32';
-  const speech = draft.default;
-  const update = (settings: Partial<Draft['default']>) => change({default: {...speech, ...settings}});
 
   async function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPlaying(true);
     setResult(null);
     try {
-      await request('preview', 'POST', {text: sample, settings: previewSettings(draft)});
+      const settings = previewSettings(draft);
+      const users = viewer && {[viewer.name]: {voice: voice || undefined, playbackGain: viewer.playbackGain}};
+      await request('preview', 'POST', {text: sample, author: viewer?.name, settings: {...settings, users}});
       setResult({text: '试听完成'});
     } catch (error) {
       setResult({text: (error as Error).message, error: true});
@@ -129,6 +129,23 @@ export function VoicePanel({draft, change, platform, voices}: PanelProps & {plat
       setPlaying(false);
     }
   }
+
+  return <form className="preview-form" onSubmit={play}>
+    <Field label="试听文本"><textarea rows={3} value={sample} onChange={event => setSample(event.target.value)} /></Field>
+    <div className="preview-footer">
+      <button className="button primary" disabled={playing || !sample.trim()}>{playing ? <AudioLines size={16} /> : <Play size={16} fill="currentColor" />}{playing ? '播放中…' : '播放试听'}</button>
+      <span className="hint">声音从本机播放</span>
+    </div>
+    {voice.startsWith('edge:') && <p className="hint">试听文本会发送给 Microsoft 进行语音合成。</p>}
+    {voice.startsWith('fish:') && <p className="hint">试听文本会发送给 Fish Audio 进行语音合成。</p>}
+    {result && <p className={result.error ? 'field-error' : 'success'} role={result.error ? 'alert' : 'status'}>{result.text}</p>}
+  </form>;
+}
+
+export function VoicePanel({draft, change, platform, voices}: PanelProps & {platform: Snapshot['platform']; voices: VoiceOptions}) {
+  const win = platform === 'win32';
+  const speech = draft.default;
+  const update = (settings: Partial<Draft['default']>) => change({default: {...speech, ...settings}});
 
   return <div className="panel-grid">
     <Card title="默认音色" hint="用于没有单独设置音色的观众。" icon={<Mic2 size={19} />}>
@@ -141,16 +158,7 @@ export function VoicePanel({draft, change, platform, voices}: PanelProps & {plat
       </div>
     </Card>
     <Card title="试听" hint="可以先试听，再保存设置。" icon={<Headphones size={19} />}>
-      <form className="preview-form" onSubmit={play}>
-        <Field label="试听文本"><textarea rows={3} value={sample} onChange={event => setSample(event.target.value)} /></Field>
-        <div className="preview-footer">
-          <button className="button primary" disabled={playing || !sample.trim()}>{playing ? <AudioLines size={16} /> : <Play size={16} fill="currentColor" />}{playing ? '播放中…' : '播放试听'}</button>
-          <span className="hint">声音从本机播放</span>
-        </div>
-        {speech.voice.startsWith('edge:') && <p className="hint">试听文本会发送给 Microsoft 进行语音合成。</p>}
-        {speech.voice.startsWith('fish:') && <p className="hint">试听文本会发送给 Fish Audio 进行语音合成。</p>}
-        {result && <p className={result.error ? 'field-error' : 'success'} role={result.error ? 'alert' : 'status'}>{result.text}</p>}
-      </form>
+      <PreviewForm draft={draft} />
     </Card>
     {!win && <Card title="播放音量" hint="按来源调整播放音量。1 为原始音量，0 为静音，最大为 2。" icon={<SlidersHorizontal size={18} />} className="full-width">
       <div className="field-grid gain-grid">
@@ -202,8 +210,8 @@ export function EventsPanel({draft, change}: PanelProps) {
   </div>;
 }
 
-export function ViewersPanel({draft, change, voices, saved, viewerState, viewerError, selected, select}: PanelProps & {
-  voices: VoiceOptions; saved: Snapshot['config']; viewerState: ViewerVoiceState | null; viewerError: string;
+export function ViewersPanel({draft, change, voices, saved, platform, viewerState, viewerError, selected, select}: PanelProps & {
+  voices: VoiceOptions; saved: Snapshot['config']; platform: Snapshot['platform']; viewerState: ViewerVoiceState | null; viewerError: string;
   selected: string; select: (name: string) => void;
 }) {
   const [newName, setNewName] = useState('');
@@ -223,7 +231,7 @@ export function ViewersPanel({draft, change, voices, saved, viewerState, viewerE
     const voice = rule?.voice || viewerState ? displayVoice(rule?.voice ?? row?.voice ?? saved.default.voice, voices) : waiting;
     const limit = row?.limit ?? rule?.dailyVoiceChangeLimit ?? saved.default.dailyVoiceChangeLimit;
     const usage = viewerState ? `${row?.usedToday ?? 0} / ${limit} 次` : waiting;
-    return {voice, locked: Boolean(rule?.voice), usage};
+    return {voice, selectedVoice: row?.voice, locked: Boolean(rule?.voice), usage};
   }
 
   function add(event: FormEvent<HTMLFormElement>) {
@@ -268,6 +276,16 @@ export function ViewersPanel({draft, change, voices, saved, viewerState, viewerE
         <Switch label="只读弹幕正文" hint="跳过「昵称说」，醒目留言和其他事件仍会播报昵称。"
           checked={user?.chatBodyOnly ?? false} onChange={chatBodyOnly => update({chatBodyOnly})} />
         <VoicePicker label="固定音色" empty="未锁定" value={user?.voice ?? ''} voices={voices} onChange={voice => update({voice: voice || undefined})} />
+        <NumberField label="个人音量倍率" value={user?.playbackGain ?? null} min={0} max={2} step="any" placeholder="1"
+          hint={platform === 'win32' ? '0 到 2 倍，留空为 1，0 为静音。与默认音量相乘，最高为 100。'
+            : '0 到 2 倍，留空为 1，0 为静音。与音色来源的播放音量相乘。'}
+          onChange={gain => update({playbackGain: gain ?? undefined})} />
+        {user?.playbackGain === 0 ? <p className="viewer-preview hint">当前倍率为静音，调高后可试听。</p>
+          : (user?.voice || viewerState) && <details className="viewer-preview" key={active}>
+            <summary className="text-button"><Headphones size={16} />试听个人音量</summary>
+            <PreviewForm draft={draft} viewer={{name: active, voice: user?.voice ?? live.selectedVoice ?? draft.default.voice,
+              playbackGain: user?.playbackGain}} />
+          </details>}
         <NumberField label="每日换音次数" hint="留空时使用全局次数。" value={user?.dailyVoiceChangeLimit ?? null} min={0}
           placeholder="继承全局设置" onChange={limit => update({dailyVoiceChangeLimit: limit ?? undefined})} />
         <div className="field"><span className="field-label">自定义读音</span><ReplacementEditor items={user?.replacements ?? []}

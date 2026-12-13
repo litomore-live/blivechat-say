@@ -2,6 +2,7 @@ export type EventKey = 'text' | 'enter' | 'follow' | 'like' | 'superChat' | 'pai
 
 type Viewer = {
   voice?: string;
+  playbackGain?: number;
   spokenName?: string;
   chatBodyOnly?: boolean;
   replacements?: Record<string, string>;

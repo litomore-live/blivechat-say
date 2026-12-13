@@ -208,7 +208,7 @@ function App() {
         {draft && snapshot && <fieldset className="panels" disabled={saving || loading} aria-label="设置选项">
           {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} />}
           {page === 'events' && <EventsPanel draft={draft} change={change} />}
-          {page === 'viewers' && <ViewersPanel draft={draft} change={change} voices={voices} saved={snapshot.config}
+          {page === 'viewers' && <ViewersPanel draft={draft} change={change} voices={voices} saved={snapshot.config} platform={snapshot.platform}
             viewerState={viewerState} viewerError={viewerError} selected={selected} select={setSelected} />}
         </fieldset>}
         {snapshot && <footer className="config-path"><FileText size={15} /><span>配置文件</span><code title={snapshot.path}>{snapshot.path}</code></footer>}

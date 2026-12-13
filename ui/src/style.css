@@ -86,7 +86,7 @@ svg { display: block; flex-shrink: 0; }
 .panels { padding: 0; margin: 0; min-width: 0; border: 0; }
 .panel-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .card { min-width: 0; background: #fff; border-radius: 14px; border: 1px solid var(--border); padding: 22px; box-shadow: 0 2px 3px #263c2b04; }
-.panel-grid:has(.preview-form) { align-items: stretch; }
+.panel-grid:has(> .card > .preview-form) { align-items: stretch; }
 .full-width { grid-column: 1 / -1; }
 .stack { display: grid; gap: 18px; }
 .card-header { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 20px; }
@@ -121,6 +121,9 @@ textarea { min-height: 105px; resize: vertical; }
 .field-error, .success { margin-top: 8px; font-size: 12px; line-height: 1.55; color: var(--danger); overflow-wrap: anywhere; }
 .success { color: var(--accent); }
 .preview-form { display: grid; gap: 13px; }
+.viewer-preview { margin: 6px 0 16px; }
+.viewer-preview summary { cursor: pointer; }
+.viewer-preview .preview-form { margin-top: 8px; }
 .preview-form :is(.success, .field-error) { margin-top: 0; }
 .preview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 .fish-model-form { display: grid; gap: 10px; }

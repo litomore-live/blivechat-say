@@ -42,7 +42,7 @@ Text selected for Fish Audio synthesis is sent to Fish Audio under the free mode
 
 On macOS, use **播放音量** in **音色与试听** to balance the playback levels of system voices, Edge TTS and Fish Audio. Each source accepts a multiplier from 0 to 2. Use 1 for the original level and 0 to mute the source. The preview uses your current edits.
 
-Choose **保存音色库与音量** to save the library and playback multipliers in the SQLite database beside `config.json`. The first plugin startup after upgrading imports any existing `fishAudioVoices` and `default.playbackGains` values from JSON and backs up the file before removing the migrated fields.
+Choose **保存音色库与音量** to save the library and per-source playback multipliers in the SQLite database beside `config.json`. The first plugin startup after upgrading imports any existing `fishAudioVoices` and `default.playbackGains` values from JSON and backs up the file before removing the migrated fields.
 
 ### Open the local settings UI
 
@@ -51,6 +51,10 @@ Run `npm run ui` and open `http://127.0.0.1:3210`. You can pick and preview a vo
 The console reads and saves the same configuration as the plugin. The plugin reloads saved settings while running. The web fallback for follows takes effect after restarting blivechat. If you use a custom config, start the console with the same `BLIVECHAT_SAY_CONFIG` or run `npm run ui -- --config /path/to/config.json`. Use `--port 3211` if the default port is occupied.
 
 The viewer page shows each viewer’s current voice preference and how many voice changes they have used today. It updates while open and marks locked voices.
+
+To balance one viewer’s volume, select their original display name under **观众规则** and edit **个人音量倍率**. For example, enter `0.8` to lower their volume or `1.2` to raise it. Use **试听个人音量** to preview the edit with their selected voice, then choose **保存设置**. The multiplier follows the viewer when they change voices or providers.
+
+On macOS, the plugin multiplies the viewer’s setting by the playback level of each voice source. For example, a Fish Audio level of `1.5` and a viewer multiplier of `0.8` give that viewer a final gain of `1.2`. On Windows, it multiplies the default volume (100 when unset) by the viewer’s setting and rounds to a whole number up to 100.
 
 Use `npm run ui:dev` for Vite hot updates and `npm run ui:build` to type-check and build the frontend.
 
@@ -111,7 +115,7 @@ If the plugin loses its connection after sleep, it clears pending speech and rec
 
 The default file is `~/.config/blivechat-say/config.json`. On Windows, look under `.config\blivechat-say\config.json` in your user profile. If `XDG_CONFIG_HOME` is an absolute path, the plugin uses `$XDG_CONFIG_HOME/blivechat-say/config.json`.
 
-You can set only the fields you want to override. The plugin fills in the rest from the [default configuration](config.example.json). This example gives one viewer a specific voice, mutes another viewer, disables like announcements and enables paid gifts. Replace the example voice names with installed names from `npm run voices`.
+You can set only the fields you want to override. The plugin fills in the rest from the [default configuration](config.example.json). This example lowers the volume for 小明, mutes 小李, disables like announcements and enables paid gifts. Replace the example voice names with installed names from `npm run voices`.
 
 ```json
 {
@@ -122,7 +126,7 @@ You can set only the fields you want to override. The plugin fills in the rest f
     "volume": null
   },
   "users": {
-    "小明": {"voice": "Tingting (Chinese (China mainland))"},
+    "小明": {"voice": "Tingting (Chinese (China mainland))", "playbackGain": 0.8},
     "小红": {"voice": "Meijia (Chinese (Taiwan))"}
   },
   "ignoredUsers": ["小李"],
@@ -142,7 +146,8 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `default.volume` | `null` | Windows volume from 0 to 100. On macOS, adjust the system volume. |
 | `default.replacements` | `{}` | Literal text replacements for chat and Super Chat message bodies. |
 | `default.dailyVoiceChangeLimit` | `3` | Number of voice changes each viewer can make per local calendar day. Set to zero to disable changes. |
-| `users` | `{}` | Per-viewer preferences keyed by exact display name. Each entry can set `voice`, `spokenName`, `chatBodyOnly`, `replacements` and `dailyVoiceChangeLimit`. |
+| `users` | `{}` | Per-viewer preferences keyed by exact display name. Each entry can set `voice`, `playbackGain`, `spokenName`, `chatBodyOnly`, `replacements` and `dailyVoiceChangeLimit`. |
+| `users[displayName].playbackGain` | `1` | Multiplier from 0 to 2 for all announcements by this viewer. Set to 0 to skip speech synthesis or leave blank in the UI to restore the original level. |
 | `ignoredUsers` | `[]` | Skip all announcements for these exact display names. |
 | `ignoredEnterUsers` | `[]` | Skip room-entry announcements for these exact display names. |
 | `maxQueueSize` | `5` | Maximum number of waiting announcements, excluding the one playing. When full, the queue drops the oldest waiting item. |
@@ -235,7 +240,7 @@ The plugin detects the display name and the message body separately. It runs Fra
 
 Chat and Super Chat use both detected languages. When detection succeeds for only one part, that part determines the language. Messages containing only digits, emoji or punctuation use the viewer’s name. If only the name is identified as a language outside Chinese, English, Japanese and Korean, the plugin uses Chinese phrasing and the global voice. Entries, follows, likes, gifts and memberships use the display name, with the English-name entry behavior shown above. A `--test` preview uses the sample text itself.
 
-Voice selection starts with a configured `users[displayName].voice` lock, followed by the current SQLite choice and `default.voice`. With none set, ordinary playback uses the system default. A preference that matches the detected language is kept. When selecting another voice, the plugin tries the exact locale and then the language. It ranks candidates by quality (Premium, Enhanced, Standard), then favors Siri voices and higher Siri voice numbers. If detection or matching fails, it keeps the preferred voice. Mandarin, Taiwanese and Cantonese voices all match Chinese, so a selected voice such as Meijia or Sinji can read either simplified or traditional Chinese. Rate, volume and output device always come from `default`.
+Voice selection starts with a configured `users[displayName].voice` lock, followed by the current SQLite choice and `default.voice`. With none set, ordinary playback uses the system default. A preference that matches the detected language is kept. When selecting another voice, the plugin tries the exact locale and then the language. It ranks candidates by quality (Premium, Enhanced, Standard), then favors Siri voices and higher Siri voice numbers. If detection or matching fails, it keeps the preferred voice. Mandarin, Taiwanese and Cantonese voices all match Chinese, so a selected voice such as Meijia or Sinji can read either simplified or traditional Chinese. Rate and output device come from `default`. The viewer’s `playbackGain` applies to both the name and the message, even when they use different voices.
 
 Per-viewer settings use the exact display name, including names such as `default` and `#default`. Update the entry if a viewer changes their name. Removing a JSON entry clears that viewer’s manual preferences. Their current SQLite choice persists.
 

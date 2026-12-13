@@ -1,14 +1,14 @@
-import {preferredVoice, speechOptions} from './config.js';
+import {preferredVoice, speechOptions, userSettings} from './config.js';
 import {isFishVoice, speakFishAudio} from './fish-audio.js';
 import {cleanText, replaceContent} from './messages.js';
 import {playMacAudio, runPlayback, withAudioFile} from './playback.js';
 import {detectLanguage, hasLocalizedAnnouncement} from './voice-selection.js';
 
-export function previewSpeech(sample, {config, catalog, say, useExactVoice = false}) {
+export function previewSpeech(sample, {config, catalog, say, author, platform, useExactVoice = false}) {
   const text = cleanText(replaceContent(sample, config.default.replacements), config.maxLength);
   if (!text) throw new Error('试听文本不能为空');
   const language = useExactVoice ? undefined : detectLanguage(text);
-  return speakAnnouncement({text, language, contentLanguage: language}, {config, catalog, say});
+  return speakAnnouncement({text, author, language, contentLanguage: language}, {config, catalog, say, platform});
 }
 
 function sourceForVoice(voice) {
@@ -17,24 +17,32 @@ function sourceForVoice(voice) {
 }
 
 export async function speakAnnouncement({text, author, voice, language, contentLanguage, prefixPart, autoSelectVoice}, {
-  config, catalog, say, saySegments, platform = process.platform, isStopped = () => false,
+  config, catalog, say, saySegments, sayFish = speakFishAudio, playAudio = playMacAudio,
+  platform = process.platform, isStopped = () => false,
 }) {
+  const viewerGain = userSettings(config, author)?.playbackGain ?? 1;
+  if (viewerGain === 0) return;
   const options = speechOptions(config, {platform, author, catalog, language, autoSelectVoice});
-  const gainFor = voice => platform === 'darwin' ? config.default.playbackGains[sourceForVoice(voice)] : 1;
+  // Windows backends take an integer volume. macOS applies gain during playback.
+  if (platform === 'win32' && viewerGain !== 1) {
+    options.volume = Math.min(100, Math.round((options.volume ?? 100) * viewerGain));
+    if (options.volume === 0) return;
+  }
+  const gainFor = voice => platform === 'darwin' ? config.default.playbackGains[sourceForVoice(voice)] * viewerGain : 1;
 
   function play(text, options) {
     const {audioDevice, ...synthesisOptions} = options;
     const source = sourceForVoice(options.voice);
     const gain = gainFor(options.voice);
     if (gain === 0) return;
-    if (source === 'fish') return speakFishAudio(text, {...options, playbackGain: gain});
+    if (source === 'fish') return sayFish(text, {...options, playbackGain: gain});
     if (gain === 1) return say(text, options);
 
     const extension = source === 'edge' ? 'mp3' : 'caf';
     return runPlayback(signal => withAudioFile(extension, async file => {
       signal.throwIfAborted();
       await say(text, {...synthesisOptions, outputFile: file});
-      await playMacAudio(file, {audioDevice, gain, signal});
+      await playAudio(file, {audioDevice, gain, signal});
     }));
   }
 
@@ -49,6 +57,7 @@ export async function speakAnnouncement({text, author, voice, language, contentL
     const prefixOptions = prefixPart.language
       ? speechOptions(config, {platform, author, catalog, language: prefixPart.language})
       : speechOptions(config, {platform});
+    if (options.volume !== undefined) prefixOptions.volume = options.volume;
     if (prefixOptions.voice !== options.voice) {
       const rest = text.slice(prefixPart.text.length).trimStart();
       if (!rest || rest === '…') return play(text, prefixOptions);

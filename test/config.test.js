@@ -110,6 +110,13 @@ test('validates nested fields and installed names, identifiers and aliases', asy
   }
 });
 
+test('accepts only finite playback multipliers from 0 to 2 for viewers and sources', () => {
+  for (const gain of [-0.1, 2.01, '1', null, false, NaN, Infinity]) {
+    assert.throws(() => validateConfig({users: {Alice: {playbackGain: gain}}}), /Alice.*playbackGain/u);
+    assert.throws(() => validateConfig({default: {playbackGains: {fish: gain}}}), /playbackGains\.fish/u);
+  }
+});
+
 test('validates global and viewer readings and lets a viewer inherit the default voice', () => {
   for (const replacements of [null, [], 'text', {'': 'empty'}, {word: 3}]) {
     assert.throws(() => validateConfig({default: {replacements}}), /default\.replacements/u);

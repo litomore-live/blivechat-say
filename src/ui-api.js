@@ -132,7 +132,7 @@ export function createUiApi(path, {platform = process.platform, list, configured
         }
         case 'POST /api/preview': {
           if (previewing) throw new HttpError(409, '正在试听，请等播放结束');
-          const {text, settings} = await body(request);
+          const {text, settings, author} = await body(request);
           if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, '请输入试听文本');
           const config = validate(settings);
           if (previewing) throw new HttpError(409, '正在试听，请等播放结束');
@@ -140,7 +140,7 @@ export function createUiApi(path, {platform = process.platform, list, configured
           try {
             const catalog = createVoiceCatalog(await configured(config));
             validateVoices(config, catalog);
-            await previewSpeech(text, {config, catalog, say: play, useExactVoice: true});
+            await previewSpeech(text, {config, catalog, say: play, author, platform, useExactVoice: true});
           } finally {
             previewing = false;
           }

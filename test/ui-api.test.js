@@ -84,6 +84,30 @@ test('lists each voice source and previews unsaved options with the selected voi
   assert.equal(await readFile(path, 'utf8'), '{}');
 });
 
+test('previews an unsaved viewer gain and reloads it without locking their chosen voice', async t => {
+  const calls = [];
+  const {api, path} = await setup(t, {}, {
+    platform: 'win32', play: (text, {voice, volume}) => calls.push([text, voice, volume]),
+  });
+  const plugin = await watchConfig({path, getVoices: async () => voices, intervalMs: 15, log() {}});
+  t.after(() => plugin.close());
+  await plugin.setUserVoice('Alice', 'en-voice');
+  const {data: state} = await api('settings');
+  const settings = {users: {Alice: {voice: 'en-voice', playbackGain: 0.65}}};
+  assert.equal((await api('preview', 'POST', {text: 'Hello', author: 'Alice', settings})).status, 200);
+  assert.deepEqual(calls, [['Hello', 'en-voice', 65]]);
+  assert.equal(await readFile(path, 'utf8'), '{}');
+
+  state.config.users.Alice = {playbackGain: 0.65};
+  assert.equal((await api('settings', 'PUT', state)).status, 200);
+  for (let i = 0; i < 40 && !plugin.config.users.Alice.playbackGain; i++) await setTimeout(15);
+  assert.equal(plugin.config.users.Alice.playbackGain, 0.65);
+  assert.equal(plugin.config.users.Alice.voice, 'en-voice');
+  await plugin.setUserVoice('Alice', 'zh-voice');
+  assert.equal(plugin.config.users.Alice.playbackGain, 0.65);
+  assert.deepEqual((await api('settings')).data.config.users.Alice, {playbackGain: 0.65});
+});
+
 test('saves and removes audio settings in SQLite and reloads them in the plugin', async t => {
   const id = '0123456789abcdef0123456789abcdef';
   const voice = `fish:${id}`;

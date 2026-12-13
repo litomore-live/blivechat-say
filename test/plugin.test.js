@@ -70,6 +70,52 @@ test('uses the final voice source to choose its macOS playback gain', async t =>
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test('combines each viewer’s gain with the final macOS source for both parts and after voice changes', async () => {
+  const config = validateConfig({
+    default: {voice: '中文', playbackGains: {native: 0.75, edge: 1.5, fish: 0.5}},
+    users: {Alice: {playbackGain: 2}},
+  }, 'darwin');
+  const calls = [];
+  const playback = {
+    config, platform: 'darwin',
+    say: (text, {voice, outputFile}) => calls.push([text, voice, Boolean(outputFile)]),
+    saySegments: () => assert.fail('Different gains require separate playback'),
+    playAudio: (file, {gain}) => calls.push(gain),
+    sayFish: (text, {voice, playbackGain}) => calls.push([text, voice, playbackGain]),
+  };
+  await speakAnnouncement({text: 'Alice hello', author: 'Alice', voice: 'edge:en', prefixPart: {text: 'Alice'}}, playback);
+  for (const author of ['Alice', 'Bob']) {
+    await speakAnnouncement({text: 'Hi', author, voice: 'fish:default'}, playback);
+  }
+  assert.deepEqual(calls, [
+    ['Alice', '中文', true], 1.5, ['hello', 'edge:en', true], 3,
+    ['Hi', 'fish:default', 1], ['Hi', 'fish:default', 0.5],
+  ]);
+});
+
+test('zero viewer gain skips all synthesis including segmented and online speech', async () => {
+  const config = validateConfig({users: {Alice: {playbackGain: 0}}});
+  const fail = () => assert.fail('Muted viewer should skip synthesis');
+  for (const platform of ['darwin', 'win32']) {
+    for (const voice of ['中文', 'edge:en', 'fish:default']) {
+      await speakAnnouncement({text: 'Alice hello', author: 'Alice', voice, prefixPart: {text: 'Alice'}},
+        {config, platform, say: fail, sayFish: fail, saySegments: fail});
+    }
+  }
+});
+
+test('scales Windows volume for all sources and keeps it within the backend range', async () => {
+  const calls = [];
+  const say = (text, {voice, volume}) => calls.push([voice, volume]);
+  for (const [volume, playbackGain, expected] of [[null, 0.5, 50], [45, 1.5, 68], [75, 2, 100]]) {
+    const config = validateConfig({default: {voice: '中文', volume}, users: {Alice: {playbackGain}}}, 'win32');
+    const playback = {config, platform: 'win32', say, sayFish: say};
+    await speakAnnouncement({text: 'Alice hello', author: 'Alice', voice: 'edge:en', prefixPart: {text: 'Alice'}}, playback);
+    await speakAnnouncement({text: 'Hi', author: 'Alice', voice: 'fish:default'}, playback);
+    assert.deepEqual(calls.splice(0), [['中文', expected], ['edge:en', expected], ['fish:default', expected]]);
+  }
+});
+
 function danmaku(content = '你好', extra = {}) {
   return {cmd: Command.TEXT, data: ['', 1, '小明', 0, content, 0, false, 1, false, true, 0, 'id', '', 0, {}, 0, 'uid', '', false], extra};
 }
