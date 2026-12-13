@@ -3,6 +3,7 @@ export type EventKey = 'text' | 'enter' | 'follow' | 'like' | 'superChat' | 'pai
 type Viewer = {
   voice?: string;
   spokenName?: string;
+  chatBodyOnly?: boolean;
   replacements?: Record<string, string>;
   dailyVoiceChangeLimit?: number;
   voiceChangeUsage?: unknown;

@@ -108,7 +108,9 @@ export function validateConfig(input, platform = process.platform) {
       const path = `users[${JSON.stringify(author)}].${key}`;
       if (key === 'replacements') validateReplacements(value, path);
       else if (key === 'dailyVoiceChangeLimit') validateVoiceLimit(value, path);
-      else if (key === 'voiceChangeUsage') {
+      else if (key === 'chatBodyOnly') {
+        if (typeof value !== 'boolean') throw new Error(`${path} 必须是布尔值`);
+      } else if (key === 'voiceChangeUsage') {
         if (!isObject(value) || typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value.date)
           || typeof value.inherited !== 'boolean' || !nonnegativeInteger(value.limit)
           || !nonnegativeInteger(value.count) || value.count > value.limit) {

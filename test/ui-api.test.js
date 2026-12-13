@@ -51,13 +51,14 @@ test('validates and atomically saves UI changes for a running plugin without ove
   state.config.default.voice = 'zh-voice';
   state.config.events.enter = false;
   state.config.allowFishAudioVoiceCommands = true;
-  state.config.users = {Alice: {voice: 'en-voice', spokenName: '艾莉丝'}};
+  state.config.users = {Alice: {voice: 'en-voice', spokenName: '艾莉丝', chatBodyOnly: true}};
   const saved = await api('settings', 'PUT', state);
   assert.equal(saved.status, 200);
   for (let i = 0; i < 40 && settings.config.events.enter; i++) await setTimeout(15);
   assert.equal(settings.config.events.enter, false);
   assert.equal(settings.config.allowFishAudioVoiceCommands, true);
   assert.equal(settings.config.users.Alice.voice, 'en-voice');
+  assert.equal(settings.config.users.Alice.chatBodyOnly, true);
   assert.deepEqual(settings.config.ignoredUsers, ['Bob']);
 
   const changed = {...saved.data.config, ignoredUsers: ['Charlie']};

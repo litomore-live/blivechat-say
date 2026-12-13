@@ -114,6 +114,11 @@ export function formatMessage(message, config) {
   const contentLanguage = body ? detectLanguage(body) : undefined;
   const englishEntry = event === 'enter' && nameLanguage === 'en';
   const language = englishEntry ? 'zh' : announcementLanguage(nameLanguage, contentLanguage);
+  const chat = event === 'text'
+    ? {uid: data[16] || '', roomId: message.extra?.roomId, body, language: contentLanguage ?? language}
+    : undefined;
+  if (chat && viewer?.chatBodyOnly) return {text: body, author, language: chat.language, contentLanguage, chat};
+
   const phrases = announcements[language] ?? announcements.zh;
   const template = message.cmd === Command.GIFT ? phrases.gift : phrases[event];
   const values = {author: spokenName, content, price: data.price, num: data.num ?? 1, gift: data.giftName,
@@ -121,9 +126,7 @@ export function formatMessage(message, config) {
   const render = phrase => cleanText(phrase.replace(/\{(\w+)\}/gu, (_, key) => String(values[key] ?? '')), config.maxLength);
   const text = render(event === 'superChat' && !body ? template.replace(/，?\{content\}$/u, '') : template);
   const announcement = {text, author, language};
-  if (event === 'text') {
-    announcement.chat = {uid: data[16] || '', roomId: message.extra?.roomId, body, language: contentLanguage ?? language};
-  }
+  if (chat) announcement.chat = chat;
   if (englishEntry) announcement.autoSelectVoice = true;
   if (contentLanguage && !hasLocalizedAnnouncement(contentLanguage)) {
     // Chat and Super Chat end with {content}. Keep the whole introduction together.

@@ -408,6 +408,32 @@ test('skips stale speech waiting behind a long utterance', async () => {
   await queue.stop();
 });
 
+test('skips the introduction for selected viewers even on their first chat or after another speaker', async () => {
+  const config = validateConfig({default: {voice: 'Meijia'}, users: {
+    小明: {chatBodyOnly: true, spokenName: '明明', voice: 'English', replacements: {GG: 'Hello'}},
+    小红: {chatBodyOnly: false},
+  }});
+  const catalog = createVoiceCatalog([
+    {name: 'Meijia', languageCode: 'zh_TW'}, {name: 'English', culture: 'en-US'}, {name: 'Majed', languageCode: 'ar_001'},
+  ]);
+  const spoken = [];
+  const queue = new SpeechQueue({...config, speak: item => speakAnnouncement(item, {
+    config, catalog, say: (text, {voice}) => spoken.push([text, voice]),
+  })});
+  const other = danmaku('你好');
+  other.data[2] = '小红';
+  for (const message of [danmaku('GG'), danmaku('GG'), other, danmaku('الله أكبر'),
+    {cmd: Command.SUPER_CHAT, data: {authorName: '小明', price: 30, content: '你好'}},
+    {cmd: Command.ENTER, data: {authorName: '小明'}}]) {
+    queue.enqueue(formatMessage(message, config));
+  }
+  await nextTurn();
+  assert.deepEqual(spoken, [
+    ['Hello', 'English'], ['小红说，你好', 'Meijia'], ['الله أكبر', 'Majed'],
+    ['明明发送了30元的醒目留言，你好', 'Meijia'], ['明明进入了直播间', 'Meijia'],
+  ]);
+});
+
 test('reads only the body of consecutive chat from the same speaker in the same room', async () => {
   const config = validateConfig({maxQueueSize: 20, maxLength: 8, default: {voice: 'Meijia'}});
   const catalog = createVoiceCatalog([{name: 'Meijia', languageCode: 'zh_TW'}, {name: 'Kyoko', languageCode: 'ja_JP'}]);

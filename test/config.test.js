@@ -118,6 +118,9 @@ test('validates global and viewer readings and lets a viewer inherit the default
   for (const spokenName of ['', '   ', null, 10]) {
     assert.throws(() => validateConfig({users: {Alice: {spokenName}}}), /spokenName/u);
   }
+  for (const chatBodyOnly of ['false', 1, null]) {
+    assert.throws(() => validateConfig({users: {Alice: {chatBodyOnly}}}), /chatBodyOnly/u);
+  }
   const config = validateConfig({default: {voice: 'Meijia'}, users: {Alice: {replacements: {}}, Bob: {spokenName: '小明'}}});
   for (const author of ['Alice', 'Bob']) assert.equal(speechOptions(config, {author}).voice, 'Meijia');
 });

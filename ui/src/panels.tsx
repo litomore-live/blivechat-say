@@ -265,6 +265,8 @@ export function ViewersPanel({draft, change, voices, saved, viewerState, viewerE
           <div><dt>今日换音</dt><dd>{live.usage}</dd></div>
         </dl>
         <Field label="昵称读音"><input value={user?.spokenName ?? ''} placeholder="按原始昵称播报" onChange={event => update({spokenName: event.target.value || undefined})} /></Field>
+        <Switch label="只读弹幕正文" hint="跳过「昵称说」，醒目留言和其他事件仍会播报昵称。"
+          checked={user?.chatBodyOnly ?? false} onChange={chatBodyOnly => update({chatBodyOnly})} />
         <VoicePicker label="固定音色" empty="未锁定" value={user?.voice ?? ''} voices={voices} onChange={voice => update({voice: voice || undefined})} />
         <NumberField label="每日换音次数" hint="留空时使用全局次数。" value={user?.dailyVoiceChangeLimit ?? null} min={0}
           placeholder="继承全局设置" onChange={limit => update({dailyVoiceChangeLimit: limit ?? undefined})} />
