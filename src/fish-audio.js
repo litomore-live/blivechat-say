@@ -1,5 +1,4 @@
-import {writeFile} from 'node:fs/promises';
-import {playMacAudio, runPlayback, runPlayer, withAudioFile} from './playback.js';
+import {playOnlineAudio, runPlayback} from './playback.js';
 
 export const defaultFishVoice = 'fish:default';
 export const isFishVoice = voice => voice?.startsWith('fish:');
@@ -17,12 +16,6 @@ export function fishVoice(voice, displayName) {
 
 const apiKeyName = 'FISH_AUDIO_S3_PRO_FREE_API_KEY';
 const apiOrigin = 'https://api.fish.audio';
-const windowsPlayer = `
-$ErrorActionPreference = 'Stop'
-$player = [System.Media.SoundPlayer]::new($env:BLIVECHAT_SAY_AUDIO_FILE)
-try { $player.PlaySync() } finally { $player.Dispose() }
-`;
-
 function apiKey() {
   const key = process.env[apiKeyName]?.trim();
   if (!key) throw new Error(`Fish Audio 缺少环境变量 ${apiKeyName}`);
@@ -43,6 +36,15 @@ export async function lookupFishModel(id) {
   const {title} = await response.json();
   if (typeof title !== 'string' || !title.trim()) throw new Error('Fish Audio 未返回音色名称');
   return title.trim();
+}
+
+export async function synthesizeFishAudio(text, options, signal, platform = process.platform) {
+  try {
+    return await synthesize(text, options, platform === 'win32', signal);
+  } catch (error) {
+    if (error.name === 'TimeoutError') throw new Error('Fish Audio 请求超时', {cause: error});
+    throw error;
+  }
 }
 
 async function synthesize(text, {voice, rate, volume}, windows, signal) {
@@ -102,31 +104,11 @@ function wavFromPcm(audio) {
   return Buffer.concat([header, audio]);
 }
 
-async function speak(text, options, signal) {
-  const windows = process.platform === 'win32';
-  const gain = options.playbackGain ?? 1;
-  if (windows ? options.volume === 0 : gain === 0) return;
-  const audio = await synthesize(text, options, windows, signal);
-  signal.throwIfAborted();
-  await withAudioFile(windows ? 'wav' : 'mp3', async file => {
-    await writeFile(file, audio, {signal});
-    if (windows) {
-      await runPlayer('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', windowsPlayer], {
-        signal, env: {...process.env, BLIVECHAT_SAY_AUDIO_FILE: file},
-      });
-    } else {
-      await playMacAudio(file, {audioDevice: options.audioDevice, gain, signal});
-    }
-  });
-}
-
 export function speakFishAudio(text, options) {
   return runPlayback(async signal => {
-    try {
-      await speak(text, options, signal);
-    } catch (error) {
-      if (error.name === 'TimeoutError') throw new Error('Fish Audio 请求超时', {cause: error});
-      throw error;
-    }
+    if (process.platform === 'win32' ? options.volume === 0 : options.playbackGain === 0) return;
+    const audio = await synthesizeFishAudio(text, options, signal);
+    signal.throwIfAborted();
+    await playOnlineAudio(audio, {source: 'fish', audioDevice: options.audioDevice, gain: options.playbackGain ?? 1, signal});
   });
 }

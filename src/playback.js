@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -36,12 +36,17 @@ export async function withAudioFile(extension, useFile) {
   }
 }
 
-export function runPlayer(command, args, {signal, ...options}) {
+export function runPlayer(command, args, {signal, input, ...options}) {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, signal, ...options});
+    const stdio = [input === undefined ? 'ignore' : 'pipe', 'ignore', 'pipe'];
+    const child = spawn(command, args, {stdio, windowsHide: true, signal, ...options});
     let failure;
     let stderr = '';
+    if (child.stdin) {
+      child.stdin.on('error', error => { failure = error; });
+      child.stdin.end(input);
+    }
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
     child.once('error', error => { failure = error; });
     child.once('close', code => {
@@ -58,4 +63,28 @@ export async function playMacAudio(file, {audioDevice, gain, signal}) {
   }
   const {command, args} = await ensureHelper();
   return runPlayer(command, [...args, '--play', file, audioDevice], {signal});
+}
+
+const windowsPlayer = `
+$ErrorActionPreference = 'Stop'
+$player = [System.Media.SoundPlayer]::new($env:BLIVECHAT_SAY_AUDIO_FILE)
+try { $player.PlaySync() } finally { $player.Dispose() }
+`;
+
+export function playOnlineAudio(audio, {source, audioDevice, gain, signal, platform = process.platform, playAudio = playMacAudio}) {
+  const wav = platform === 'win32' && source === 'fish';
+  return withAudioFile(wav ? 'wav' : 'mp3', async file => {
+    await writeFile(file, audio, {signal});
+    signal.throwIfAborted();
+    if (platform === 'darwin') return playAudio(file, {audioDevice, gain, signal});
+    if (wav) {
+      return runPlayer('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', windowsPlayer], {
+        signal, env: {...process.env, BLIVECHAT_SAY_AUDIO_FILE: file},
+      });
+    }
+    // Use the same Python environment and Windows MP3 player as the voices backend.
+    const python = process.env.VOICES_EDGE_PYTHON || fileURLToPath(new URL('../../voices/.build/edge-tts/Scripts/python.exe', import.meta.url));
+    const script = 'import sys; from edge_playback.win32_playback import play_mp3_win32; play_mp3_win32(sys.argv[1])';
+    return runPlayer(python, ['-c', script, file], {signal});
+  });
 }

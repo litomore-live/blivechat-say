@@ -7,7 +7,7 @@ import {watchConfig} from './watch-config.js';
 import {SpeechQueue} from './queue.js';
 import {maintainPluginConnection} from './client.js';
 import {configuredVoices, listVoices, picker} from './voice-service.js';
-import {previewSpeech, speakAnnouncement} from './speech.js';
+import {planAnnouncement, previewSpeech} from './speech.js';
 import {cancelPlayback} from './playback.js';
 
 const {say, saySegments, getVoices, killRunningSay} = voices;
@@ -60,16 +60,12 @@ async function main() {
   }
   let queue;
   const settings = await watchConfig({path, getVoices: configuredVoices, onChange: config => {
-    if (queue) {
-      queue.maxQueueSize = config.maxQueueSize;
-      queue.maxAgeSeconds = config.maxAgeSeconds;
-      if (queue.pending.length > config.maxQueueSize) queue.pending.splice(0, queue.pending.length - config.maxQueueSize);
-    }
+    queue?.updateLimits(config);
   }});
   function createQueue() {
     const sessionQueue = new SpeechQueue({
       ...settings.config,
-      speak: announcement => speakAnnouncement(announcement, {
+      plan: announcement => planAnnouncement(announcement, {
         config: settings.config, catalog: settings.catalog, say, saySegments, isStopped: () => sessionQueue.stopped,
       }),
       cancel: stopSpeech,

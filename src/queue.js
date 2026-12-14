@@ -9,49 +9,119 @@ function isRepeat(current, previous) {
   return sameChatSpeaker(current, previous) && current.chat.body === previous.chat.body;
 }
 
+// Keep a slow provider from occupying all synthesis slots.
+const maxPerSource = 2;
+
 export class SpeechQueue {
-  constructor({speak, cancel, maxQueueSize, maxAgeSeconds, onError = console.error, now = Date.now}) {
-    Object.assign(this, {speak, cancel, maxQueueSize, maxAgeSeconds, onError, now});
+  constructor({speak, plan = item => ({play: () => speak(item)}), cancel, maxQueueSize, maxAgeSeconds,
+    onError = console.error, now = Date.now}) {
+    Object.assign(this, {plan, cancel, maxQueueSize, maxAgeSeconds, onError, now});
     this.pending = [];
+    this.preparing = new Map();
     this.lastSpoken = null;
-    this.speaking = false;
+    this.playing = null;
     this.stopped = false;
   }
 
   enqueue(announcement, {allowRepeat = false} = {}) {
-    if (this.stopped || (!allowRepeat && isRepeat(announcement, this.pending.at(-1)))) return;
-    if (this.pending.length >= this.maxQueueSize) this.pending.shift();
-    this.pending.push({...announcement, allowRepeat, createdAt: this.now()});
-    void this.drain();
+    if (this.stopped || (!allowRepeat && isRepeat(announcement, this.pending.at(-1)?.announcement))) return;
+    this.pending.push({announcement, allowRepeat, createdAt: this.now()});
+    this.drain();
   }
 
-  async drain() {
-    if (this.speaking || this.stopped) return;
-    this.speaking = true;
-    try {
-      while (!this.stopped && this.pending.length) {
-        const item = this.pending.shift();
-        if (this.now() - item.createdAt > this.maxAgeSeconds * 1000) continue;
-        if (!item.allowRepeat && isRepeat(item, this.lastSpoken)) continue;
-        try {
-          const playback = sameChatSpeaker(item, this.lastSpoken)
-            ? {...item, text: item.chat.body, language: item.chat.language, prefixPart: undefined}
-            : item;
-          await this.speak(playback);
-          this.lastSpoken = item;
-        } catch (error) {
-          if (!this.stopped) this.onError(error);
+  updateLimits({maxQueueSize, maxAgeSeconds}) {
+    Object.assign(this, {maxQueueSize, maxAgeSeconds});
+    this.drain();
+  }
+
+  remove(item) {
+    const index = this.pending.indexOf(item);
+    if (index !== -1) this.pending.splice(index, 1);
+    item.controller?.abort();
+  }
+
+  drain() {
+    if (this.stopped) return;
+    while (this.pending.length > this.maxQueueSize) this.remove(this.pending[0]);
+
+    // Keep pending items in arrival order. Only an actual playback owns the speaker.
+    for (const item of [...this.pending]) {
+      const {announcement, allowRepeat, createdAt} = item;
+      if (this.now() - createdAt > this.maxAgeSeconds * 1000) {
+        this.remove(item);
+        continue;
+      }
+      const previous = this.playing ?? this.lastSpoken;
+      if (!allowRepeat && isRepeat(announcement, previous)) {
+        if (!this.playing) this.remove(item);
+        continue;
+      }
+      if (item.controller || (this.playing && item.ready)) continue;
+      try {
+        // Another viewer may have spoken during synthesis. Recheck the introduction
+        // and current voice before using prepared audio.
+        const playback = sameChatSpeaker(announcement, previous)
+          ? {...announcement, text: announcement.chat.body, language: announcement.chat.language, prefixPart: undefined}
+          : announcement;
+        const plan = this.plan(playback);
+        if (plan.prepare && (!item.ready || item.ready.key !== plan.key)) {
+          if (this.canPrepare(plan)) void this.prepare(item, plan);
+        } else if (!this.playing) {
+          this.remove(item);
+          void this.play(announcement, plan, item.ready);
         }
+      } catch (error) {
+        this.remove(item);
+        this.onError(error);
+      }
+    }
+  }
+
+  canPrepare(plan) {
+    return plan.sources.every(source =>
+      [...this.preparing.values()].filter(sources => sources.includes(source)).length < maxPerSource);
+  }
+
+  async prepare(item, plan) {
+    const controller = new AbortController();
+    item.controller = controller;
+    const task = Promise.try(plan.prepare, controller.signal);
+    this.preparing.set(task, plan.sources);
+    try {
+      const audio = await task;
+      if (!controller.signal.aborted) item.ready = {key: plan.key, audio};
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        this.remove(item);
+        this.onError(error);
       }
     } finally {
-      this.speaking = false;
+      this.preparing.delete(task);
+      item.controller = undefined;
+      this.drain();
+    }
+  }
+
+  async play(announcement, plan, ready) {
+    this.playing = announcement;
+    try {
+      await Promise.try(plan.play, plan.prepare ? ready.audio : undefined);
+      this.lastSpoken = announcement;
+    } catch (error) {
+      if (!this.stopped) this.onError(error);
+    } finally {
+      this.playing = null;
+      this.drain();
     }
   }
 
   async stop() {
     if (this.stopped) return;
     this.stopped = true;
+    for (const item of this.pending) item.controller?.abort();
     this.pending.length = 0;
-    if (this.speaking) await this.cancel();
+    if (this.playing || this.preparing.size) {
+      await Promise.all([this.cancel?.(), Promise.allSettled(this.preparing.keys())]);
+    }
   }
 }

@@ -1,7 +1,9 @@
+import {readFile} from 'node:fs/promises';
+import {speakEdge} from '../../voices/src/edge.js';
 import {preferredVoice, speechOptions, userSettings} from './config.js';
-import {isFishVoice, speakFishAudio} from './fish-audio.js';
+import {isFishVoice, speakFishAudio, synthesizeFishAudio} from './fish-audio.js';
 import {cleanText, replaceContent} from './messages.js';
-import {playMacAudio, runPlayback, withAudioFile} from './playback.js';
+import {playMacAudio, playOnlineAudio, runPlayback, runPlayer, withAudioFile} from './playback.js';
 import {detectLanguage, hasLocalizedAnnouncement} from './voice-selection.js';
 
 export function previewSpeech(sample, {config, catalog, say, author, platform, useExactVoice = false}) {
@@ -16,35 +18,20 @@ function sourceForVoice(voice) {
   return voice?.startsWith('edge:') ? 'edge' : 'native';
 }
 
-export async function speakAnnouncement({text, author, voice, language, contentLanguage, prefixPart, autoSelectVoice}, {
-  config, catalog, say, saySegments, sayFish = speakFishAudio, playAudio = playMacAudio,
-  platform = process.platform, isStopped = () => false,
+function speechParts({text, author, voice, language, contentLanguage, prefixPart, autoSelectVoice}, {
+  config, catalog, platform = process.platform,
 }) {
   const viewerGain = userSettings(config, author)?.playbackGain ?? 1;
-  if (viewerGain === 0) return;
+  if (viewerGain === 0) return [];
   const options = speechOptions(config, {platform, author, catalog, language, autoSelectVoice});
   // Windows backends take an integer volume. macOS applies gain during playback.
   if (platform === 'win32' && viewerGain !== 1) {
     options.volume = Math.min(100, Math.round((options.volume ?? 100) * viewerGain));
-    if (options.volume === 0) return;
+    if (options.volume === 0) return [];
   }
   const gainFor = voice => platform === 'darwin' ? config.default.playbackGains[sourceForVoice(voice)] * viewerGain : 1;
 
-  function play(text, options) {
-    const {audioDevice, ...synthesisOptions} = options;
-    const source = sourceForVoice(options.voice);
-    const gain = gainFor(options.voice);
-    if (gain === 0) return;
-    if (source === 'fish') return sayFish(text, {...options, playbackGain: gain});
-    if (gain === 1) return say(text, options);
-
-    const extension = source === 'edge' ? 'mp3' : 'caf';
-    return runPlayback(signal => withAudioFile(extension, async file => {
-      signal.throwIfAborted();
-      await say(text, {...synthesisOptions, outputFile: file});
-      await playAudio(file, {audioDevice, gain, signal});
-    }));
-  }
+  const part = (text, options) => ({text, options, source: sourceForVoice(options.voice), gain: gainFor(options.voice)});
 
   if (voice) options.voice = voice;
   const preferred = preferredVoice(config, author);
@@ -52,23 +39,84 @@ export async function speakAnnouncement({text, author, voice, language, contentL
     const matchedVoice = catalog.match(contentLanguage, preferred);
     if (matchedVoice) options.voice = matchedVoice;
   }
-  if (isFishVoice(options.voice)) return play(text, options);
-  if (prefixPart) {
+  if (prefixPart && !isFishVoice(options.voice)) {
     const prefixOptions = prefixPart.language
       ? speechOptions(config, {platform, author, catalog, language: prefixPart.language})
       : speechOptions(config, {platform});
     if (options.volume !== undefined) prefixOptions.volume = options.volume;
     if (prefixOptions.voice !== options.voice) {
       const rest = text.slice(prefixPart.text.length).trimStart();
-      if (!rest || rest === '…') return play(text, prefixOptions);
-      if (saySegments && !isFishVoice(prefixOptions.voice) && gainFor(prefixOptions.voice) === 1 && gainFor(options.voice) === 1) {
-        const {voice, ...settings} = options;
-        return saySegments([{text: prefixPart.text, voice: prefixOptions.voice}, {text: rest, voice}], settings);
-      }
-      await play(prefixPart.text, prefixOptions);
-      if (isStopped()) return;
-      return play(rest, options);
+      if (!rest || rest === '…') return [part(text, prefixOptions)];
+      return [part(prefixPart.text, prefixOptions), part(rest, options)];
     }
   }
-  return play(text, options);
+  return [part(text, options)];
+}
+
+async function playParts(parts, {
+  say, saySegments, sayFish = speakFishAudio, playAudio = playMacAudio,
+  platform = process.platform, isStopped = () => false,
+}, audio = []) {
+  if (saySegments && parts.length === 2 && parts.every(part => part.source === 'native' && part.gain === 1)) {
+    const {voice, ...settings} = parts[1].options;
+    return saySegments(parts.map(({text, options}) => ({text, voice: options.voice})), settings);
+  }
+  for (const [index, {text, options, source, gain}] of parts.entries()) {
+    if (index && isStopped()) return;
+    if (!gain) continue;
+    const {audioDevice, ...synthesisOptions} = options;
+    if (audio[index]) {
+      await runPlayback(signal => playOnlineAudio(audio[index], {source, audioDevice, gain, signal, platform, playAudio}));
+    } else if (source === 'fish') {
+      await sayFish(text, {...options, playbackGain: gain});
+    } else if (gain === 1) {
+      await say(text, options);
+    } else {
+      await runPlayback(signal => withAudioFile(source === 'edge' ? 'mp3' : 'caf', async file => {
+        signal.throwIfAborted();
+        await say(text, {...synthesisOptions, outputFile: file});
+        signal.throwIfAborted();
+        await playAudio(file, {audioDevice, gain, signal});
+      }));
+    }
+  }
+}
+
+export async function speakAnnouncement(announcement, context) {
+  return playParts(speechParts(announcement, context), context);
+}
+
+// Give each export its own abort signal so dropping one item never stops another voice.
+function synthesizeEdgeAudio(text, {audioDevice, ...options}, signal, {platform = process.platform, runEdge = runPlayer}) {
+  return withAudioFile('mp3', async outputFile => {
+    signal.throwIfAborted();
+    await speakEdge(text, {...options, outputFile}, {
+      platform, cancelled: () => signal.aborted,
+      run: (command, args, {input}) => runEdge(command, args, {input, signal}),
+    });
+    return readFile(outputFile, {signal});
+  });
+}
+
+// Only online parts need to be ready before the announcement takes the speaker.
+export function planAnnouncement(announcement, context) {
+  const parts = speechParts(announcement, context).filter(({gain, source, options}) =>
+    gain && !(source === 'fish' && options.volume === 0));
+  const sources = [...new Set(parts.map(part => part.source).filter(source => source !== 'native'))];
+  const play = audio => playParts(parts, context, audio);
+  if (!sources.length) return {play};
+
+  return {
+    sources, play,
+    key: JSON.stringify(parts.map(({text, options: {voice, rate, volume}}) => [text, voice, rate, volume])),
+    async prepare(signal) {
+      const audio = [];
+      for (const [index, {text, source, options}] of parts.entries()) {
+        signal.throwIfAborted();
+        if (source === 'fish') audio[index] = await synthesizeFishAudio(text, options, signal, context.platform);
+        if (source === 'edge') audio[index] = await synthesizeEdgeAudio(text, options, signal, context);
+      }
+      return audio;
+    },
+  };
 }
