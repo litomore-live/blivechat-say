@@ -30,6 +30,8 @@ npm start -- --test "Hello from the live room."
 
 The last command plays a local sample using the default speech settings. You can try it before connecting a room. To choose a voice, copy its full `name` or `identifier` from `npm run voices` into `default.voice` in your configuration. Leave it empty to use the system default. On macOS, you can download additional voices in the speech options under Accessibility in System Settings.
 
+The plugin detects installed voices on startup and keeps the list in memory. The CLI and settings UI use the same shared names from `../voices/voice-names.json`. Unlisted voices keep their system names. You can use the plugin without generating any files in `voices`. To save an optional snapshot, run `npm run voices -- --export` in the `voices` checkout. This writes only `.build/voices.json`.
+
 For Microsoft Edge voices, install the optional dependency in the sibling checkout using the [Edge TTS setup instructions](https://github.com/litomore-live/voices/blob/main/CONTRIBUTING.md#edge-online-voices). Run `npm run voices -- --edge` and copy an ID such as `edge:zh-CN-XiaoxiaoNeural` into `default.voice` or a viewer’s `users` entry. The plugin loads the online directory when a configured voice uses Edge. Text selected for Edge synthesis is sent to Microsoft.
 
 ### Use Fish Audio S3 Pro Free
@@ -163,7 +165,9 @@ Chat (`text`), room entries (`enter`), follows (`follow`), likes (`like`) and pa
 
 ### Change your voice in chat
 
-Copy the command from a card in the [voice picker](https://voices.litomore.me) and send it in live chat, for example `/voice 彬彬` or `/voice siri 2 普通话`. Each picker name selects one voice. Use `/voice Siri 2 粤语` for Cantonese or `/voice Siri 2 台湾口音` for Taiwanese Mandarin. Picker names ignore case and spacing. Existing voice IDs and full system names also work. The voice must be available on the host. Edge voices such as `/voice 晓晓` require the optional Edge TTS setup.
+Run `npm run voices` on the host to see the `displayName` values viewers can use with `/voice`. The [voice picker](https://voices.litomore.me) offers samples from the maintainer's catalog. Its selection can differ from the voices installed on your host.
+
+Send a command in live chat, for example `/voice 彬彬` or `/voice siri 2 普通话`. Use `/voice Siri 2 粤语` for Cantonese or `/voice Siri 2 台湾口音` for Taiwanese Mandarin. Shared chat names ignore case and spacing. Existing voice IDs and full system names also work. The voice must be available on the host. Edge voices such as `/voice 晓晓` require the optional Edge TTS setup.
 
 When 小明 selects 彬彬, the plugin announces “小明换成了彬彬的声音” in the selected voice. Chat commands follow the same room, sender and text-event filters as ordinary chat.
 

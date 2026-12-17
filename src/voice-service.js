@@ -1,14 +1,17 @@
 import {getVoices} from '../../voices/src/index.js';
-import pickerVoices from '../../voices/voices.json' with {type: 'json'};
-import {createPickerCatalog} from '../../voices/src/picker-names.js';
+import {voiceNames, withVoiceNames} from '../../voices/src/picker-names.js';
 import {defaultFishVoice, fishVoice, isFishVoice} from './fish-audio.js';
 
-export const picker = createPickerCatalog(pickerVoices);
+export function resolveVoice(input, catalog) {
+  const id = voiceNames.resolve(input);
+  // Edge names can trigger on-demand discovery. Missing system voices must
+  // leave the original input available for a local name or alias.
+  return id.startsWith('edge:') || catalog.has(id) ? id : input;
+}
 
-export async function listVoices(source = 'native') {
+export async function listVoices(source = 'native', enumerate = getVoices) {
   if (source === 'fish') return [fishVoice(defaultFishVoice)];
-  const available = await getVoices({source});
-  return available.map(voice => ({...voice, displayName: picker.displayName(voice.identifier ?? voice.name) ?? voice.name}));
+  return withVoiceNames(await enumerate({source}));
 }
 
 export async function configuredVoices(config) {

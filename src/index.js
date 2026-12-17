@@ -6,11 +6,11 @@ import {openVoiceState} from './voice-state.js';
 import {watchConfig} from './watch-config.js';
 import {SpeechQueue} from './queue.js';
 import {maintainPluginConnection} from './client.js';
-import {configuredVoices, listVoices, picker} from './voice-service.js';
+import {configuredVoices, listVoices, resolveVoice} from './voice-service.js';
 import {planAnnouncement, previewSpeech} from './speech.js';
 import {cancelPlayback} from './playback.js';
 
-const {say, saySegments, getVoices, killRunningSay} = voices;
+const {say, saySegments, killRunningSay} = voices;
 const stopSpeech = () => Promise.all([cancelPlayback(), killRunningSay()]);
 
 async function main() {
@@ -25,7 +25,7 @@ async function main() {
   if (!['darwin', 'win32'].includes(process.platform)) throw new Error('仅支持 macOS 和 Windows');
   if (values.voices) {
     if (values.edge && values.fish) throw new Error('请指定一个音色来源');
-    console.table(values.fish ? await listVoices('fish') : await getVoices({source: values.edge ? 'edge' : 'native'}));
+    console.table(await listVoices(values.fish ? 'fish' : values.edge ? 'edge' : 'native'));
     return;
   }
   const explicitPath = values.config || process.env.BLIVECHAT_SAY_CONFIG;
@@ -78,7 +78,7 @@ async function main() {
   try {
     client = maintainPluginConnection({
       port: process.env.BLC_PORT, token: process.env.BLC_TOKEN, getConfig: () => settings.config, configPath: path, createQueue,
-      resolveVoice: picker.resolve, setUserVoice: settings.setUserVoice,
+      resolveVoice: input => resolveVoice(input, settings.catalog), setUserVoice: settings.setUserVoice,
       onStop: error => {
         settings.close();
         if (error) console.error(error.message);
