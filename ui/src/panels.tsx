@@ -1,29 +1,7 @@
-import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
-import {AudioLines, ChevronRight, CircleHelp, Headphones, Library, ListFilter, LockKeyhole, Mic2, Play, Plus, Radio, SlidersHorizontal, Trash2, UsersRound} from 'lucide-react';
-import {displayVoice, Field, NameList, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
-import {previewSettings, request, type Draft, type EventKey, type PlaybackSource, type Snapshot, type ViewerDraft, type ViewerVoiceState} from './settings';
-
-const wave = [7, 13, 22, 12, 30, 43, 23, 12, 36, 58, 41, 22, 63, 88, 52, 33, 48, 67, 29, 43, 75, 100, 56, 34, 51, 23, 34, 62, 81, 46, 29, 47, 62, 33, 18, 27, 38, 20, 12, 18, 9];
-
-function Waveform({className = ''}: {className?: string}) {
-  return <div className={`waveform ${className}`} aria-hidden="true">
-    {wave.map((height, index) => <i key={index} style={{height: `${height}%`}} />)}
-  </div>;
-}
-
-export function Intro({page}: {page: 'voice' | 'events' | 'viewers'}) {
-  const info = {
-    voice: {title: '音色与试听', subtitle: '设置直播间的默认声音，在本机试听。', icon: AudioLines},
-    events: {title: '播报事件', subtitle: '选择哪些直播事件会出声，设置播报队列和房间范围。', icon: Radio},
-    viewers: {title: '观众规则', subtitle: '为观众设置昵称读音、音色、音量和静音规则。', icon: UsersRound},
-  }[page];
-  return <section className="hero" aria-labelledby="page-heading">
-    <div className="hero-copy"><info.icon className="hero-icon" size={22} />
-      <h1 id="page-heading">{info.title}</h1><p>{info.subtitle}</p>
-    </div>
-    <Waveform className="hero-wave" />
-  </section>;
-}
+import {useState, type FormEvent, type ReactNode} from 'react';
+import {AudioLines, CircleHelp, Headphones, Library, ListFilter, Mic2, Play, Plus, Radio, SlidersHorizontal, Trash2} from 'lucide-react';
+import {Field, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
+import {previewSettings, request, type Draft, type EventKey, type PlaybackSource, type Snapshot} from './settings';
 
 function Card({title, hint, icon, children, className = ''}: {title: string; hint?: string; icon: ReactNode; children: ReactNode; className?: string}) {
   return <section className={`card ${className}`}>
@@ -34,7 +12,7 @@ function Card({title, hint, icon, children, className = ''}: {title: string; hin
   </section>;
 }
 
-type PanelProps = {draft: Draft; change: (update: Partial<Draft>) => void};
+export type PanelProps = {draft: Draft; change: (update: Partial<Draft>) => void};
 
 const playbackSources: {key: PlaybackSource; label: string}[] = [
   {key: 'native', label: 'macOS 系统语音'},
@@ -108,7 +86,7 @@ function FishAudioModels({models, onChange}: {models: Draft['fishAudioVoices']; 
   </Card>;
 }
 
-function PreviewForm({draft, viewer}: {draft: Draft; viewer?: {name: string; voice: string; playbackGain?: number}}) {
+export function PreviewForm({draft, viewer}: {draft: Draft; viewer?: {name: string; voice: string; playbackGain?: number}}) {
   const voice = viewer?.voice ?? draft.default.voice;
   const [sample, setSample] = useState('欢迎来到直播间！今天想聊些什么？');
   const [playing, setPlaying] = useState(false);
@@ -210,95 +188,8 @@ export function EventsPanel({draft, change}: PanelProps) {
   </div>;
 }
 
-export function ViewersPanel({draft, change, voices, saved, platform, viewerState, viewerError, selected, select}: PanelProps & {
-  voices: VoiceOptions; saved: Snapshot['config']; platform: Snapshot['platform']; viewerState: ViewerVoiceState | null; viewerError: string;
-  selected: string; select: (name: string) => void;
-}) {
-  const [newName, setNewName] = useState('');
-  const names = [...new Set([...Object.keys(draft.users), ...Object.keys(viewerState ?? {})])].sort((a, b) => a.localeCompare(b, 'zh-CN'));
-  const active = names.includes(selected) ? selected : names[0];
-  const user = active && Object.hasOwn(draft.users, active) ? draft.users[active] : undefined;
-  const live = active ? describe(active) : undefined;
-
-  useEffect(() => {
-    if ((active ?? '') !== selected) select(active ?? '');
-  }, [active, select, selected]);
-
-  function describe(name: string) {
-    const rule = Object.hasOwn(saved.users, name) ? saved.users[name] : undefined;
-    const row = viewerState && Object.hasOwn(viewerState, name) ? viewerState[name] : undefined;
-    const waiting = viewerError ? '暂不可用' : '读取中…';
-    const voice = rule?.voice || viewerState ? displayVoice(rule?.voice ?? row?.voice ?? saved.default.voice, voices) : waiting;
-    const limit = row?.limit ?? rule?.dailyVoiceChangeLimit ?? saved.default.dailyVoiceChangeLimit;
-    const usage = viewerState ? `${row?.usedToday ?? 0} / ${limit} 次` : waiting;
-    return {voice, selectedVoice: row?.voice, locked: Boolean(rule?.voice), usage};
-  }
-
-  function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!newName.trim()) return;
-    if (!names.includes(newName)) change({users: {...draft.users, [newName]: {}}});
-    select(newName);
-    setNewName('');
-  }
-
-  function update(settings: Partial<ViewerDraft>) {
-    if (active) change({users: {...draft.users, [active]: {...user, ...settings}}});
-  }
-
-  function remove() {
-    if (!active) return;
-    const users = {...draft.users};
-    delete users[active];
-    change({users});
-  }
-
-  return <div className="panel-grid viewers-grid">
-    <Card title="观众名单" hint="使用观众在直播间显示的原始昵称。" icon={<UsersRound size={19} />}>
-      <form className="add-row" onSubmit={add}>
-        <input aria-label="观众昵称" placeholder="输入观众昵称" value={newName} onChange={event => setNewName(event.target.value)} />
-        <button className="button button-small" disabled={!newName.trim()}><Plus size={16} />添加</button>
-      </form>
-      {viewerError && <p className="field-error" role="alert">{viewerError}</p>}
-      {names.length > 0 ? <ul className="viewer-list">{names.map(name => <li key={name}>
-        <button type="button" aria-pressed={name === active} onClick={() => select(name)}>
-          <span className="viewer-list-entry"><strong>{name}</strong><span className="hint">{describe(name).voice}</span></span><ChevronRight size={16} />
-        </button>
-      </li>)}</ul> : <p className="hint">{viewerState ? '暂无观众。' : viewerError ? '观众音色暂时不可用。' : '正在读取观众音色…'}</p>}
-    </Card>
-    <Card title={active ?? '观众设置'} hint={active ? undefined : '选择或添加一位观众，编辑对应的播报规则。'} icon={<LockKeyhole size={18} />}>
-      {active && live && <>
-        <dl className="viewer-current">
-          <div><dt>当前音色偏好</dt><dd>{live.voice}{live.locked && <span>已锁定</span>}</dd></div>
-          <div><dt>今日换音</dt><dd>{live.usage}</dd></div>
-        </dl>
-        <Field label="昵称读音"><input value={user?.spokenName ?? ''} placeholder="按原始昵称播报" onChange={event => update({spokenName: event.target.value || undefined})} /></Field>
-        <Switch label="只读弹幕正文" hint="跳过「昵称说」，醒目留言和其他事件仍会播报昵称。"
-          checked={user?.chatBodyOnly ?? false} onChange={chatBodyOnly => update({chatBodyOnly})} />
-        <VoicePicker label="固定音色" empty="未锁定" value={user?.voice ?? ''} voices={voices} onChange={voice => update({voice: voice || undefined})} />
-        <NumberField label="个人音量倍率" value={user?.playbackGain ?? null} min={0} max={2} step="any" placeholder="1"
-          hint={platform === 'win32' ? '0 到 2 倍，留空为 1，0 为静音。与默认音量相乘，最高为 100。'
-            : '0 到 2 倍，留空为 1，0 为静音。与音色来源的播放音量相乘。'}
-          onChange={gain => update({playbackGain: gain ?? undefined})} />
-        {user?.playbackGain === 0 ? <p className="viewer-preview hint">当前倍率为静音，调高后可试听。</p>
-          : (user?.voice || viewerState) && <details className="viewer-preview" key={active}>
-            <summary className="text-button"><Headphones size={16} />试听个人音量</summary>
-            <PreviewForm draft={draft} viewer={{name: active, voice: user?.voice ?? live.selectedVoice ?? draft.default.voice,
-              playbackGain: user?.playbackGain}} />
-          </details>}
-        <NumberField label="每日换音次数" hint="留空时使用全局次数。" value={user?.dailyVoiceChangeLimit ?? null} min={0}
-          placeholder="继承全局设置" onChange={limit => update({dailyVoiceChangeLimit: limit ?? undefined})} />
-        <div className="field"><span className="field-label">自定义读音</span><ReplacementEditor items={user?.replacements ?? []}
-          onChange={replacements => update({replacements})} /></div>
-        {user && <button type="button" className="text-button danger" onClick={remove}><Trash2 size={16} />移除观众规则</button>}
-      </>}
-    </Card>
-    <Card title="忽略名单" hint="输入要静音的观众昵称。" icon={<ListFilter size={19} />}>
-      <div className="field"><span className="field-label">忽略所有播报</span><NameList label="忽略所有播报的观众" names={draft.ignoredUsers}
-        onChange={ignoredUsers => change({ignoredUsers})} /></div>
-      <div className="field"><span className="field-label">仅忽略进场播报</span><NameList label="忽略进场播报的观众" names={draft.ignoredEnterUsers}
-        onChange={ignoredEnterUsers => change({ignoredEnterUsers})} /></div>
-    </Card>
+export function RulesPanel({draft, change}: PanelProps) {
+  return <div className="rules-panel">
     <Card title="换音规则" hint="控制观众使用弹幕命令换音的次数。" icon={<SlidersHorizontal size={18} />}>
       <NumberField label="默认每日换音次数" hint="设为 0 可停用观众换音。" value={draft.default.dailyVoiceChangeLimit} min={0}
         onChange={dailyVoiceChangeLimit => change({default: {...draft.default, dailyVoiceChangeLimit}})} />

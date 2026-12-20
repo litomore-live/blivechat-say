@@ -1,0 +1,45 @@
+import type {Draft, ViewerVoiceState} from './settings';
+
+const collator = new Intl.Collator('zh-CN', {numeric: true});
+export const filters = ['全部', '已设置', '已忽略', '未保存'] as const;
+export type Filter = typeof filters[number];
+
+function lookup<T>(items: Record<string, T>, name: string) {
+  return Object.hasOwn(items, name) ? items[name] : undefined;
+}
+
+export function viewerList(draft: Draft, baseline: Draft, state: ViewerVoiceState | null, label: (voice: string) => string) {
+  const ignored = new Set(draft.ignoredUsers);
+  const enter = new Set(draft.ignoredEnterUsers);
+  const savedIgnored = new Set(baseline.ignoredUsers);
+  const savedEnter = new Set(baseline.ignoredEnterUsers);
+  // Keep pending removals available for review until the save completes.
+  const names = new Set([...Object.keys(draft.users), ...Object.keys(state ?? {}), ...ignored, ...enter,
+    ...Object.keys(baseline.users), ...savedIgnored, ...savedEnter]);
+  const labels = new Map<string, string>();
+  return [...names].sort(collator.compare).map(name => {
+    const user = lookup(draft.users, name);
+    const saved = lookup(baseline.users, name);
+    const live = state ? lookup(state, name) : undefined;
+    const voice = user?.voice ?? live?.voice ?? draft.default.voice;
+    if (!labels.has(voice)) labels.set(voice, label(voice));
+    const voiceName = labels.get(voice)!;
+    const ignoreAll = ignored.has(name);
+    const ignoreEnter = enter.has(name);
+    const changed = (user !== saved && JSON.stringify(user) !== JSON.stringify(saved))
+      || ignoreAll !== savedIgnored.has(name) || ignoreEnter !== savedEnter.has(name);
+    return {name, user, live, saved, voice, voiceName, ignoreAll, ignoreEnter, changed};
+  });
+}
+
+export type Viewer = ReturnType<typeof viewerList>[number];
+
+export function filterViewers(viewers: Viewer[], filter: Filter, search: string) {
+  const query = search.trim().toLowerCase();
+  return viewers.filter(({name, user, voice, voiceName, ignoreAll, ignoreEnter, changed}) => {
+    if (filter === '已设置' && !user) return false;
+    if (filter === '已忽略' && !ignoreAll && !ignoreEnter) return false;
+    if (filter === '未保存' && !changed) return false;
+    return !query || [name, user?.spokenName, voiceName, voice].some(value => value?.toLowerCase().includes(query));
+  });
+}

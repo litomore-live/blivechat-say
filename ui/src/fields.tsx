@@ -1,4 +1,4 @@
-import {useId, useState, type FormEvent, type ReactNode} from 'react';
+import {useId, type ReactNode} from 'react';
 import {ChevronDown, Cloud, Plus, X} from 'lucide-react';
 import {replacement, type Replacement, type Voice} from './settings';
 
@@ -108,30 +108,11 @@ export function ReplacementEditor({items, onChange}: {items: Replacement[]; onCh
   </div>;
 }
 
-export function Switch({label, hint, checked, onChange}: {label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void}) {
+export function Switch({label, hint, checked, disabled, onChange}: {label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void}) {
   const id = useId();
   return <div className="switch-row">
     <label htmlFor={id}><strong>{label}</strong>{hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}</label>
-    <input id={id} className="switch" type="checkbox" role="switch" checked={checked} aria-describedby={hint ? `${id}-hint` : undefined}
+    <input id={id} className="switch" type="checkbox" role="switch" checked={checked} disabled={disabled} aria-describedby={hint ? `${id}-hint` : undefined}
       onChange={event => onChange(event.target.checked)} />
-  </div>;
-}
-
-export function NameList({names, onChange, label}: {names: string[]; onChange: (names: string[]) => void; label: string}) {
-  const [name, setName] = useState('');
-  function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim() || names.includes(name)) return;
-    onChange([...names, name]);
-    setName('');
-  }
-  return <div className="name-list">
-    <form className="add-row" onSubmit={add}>
-      <input aria-label={label} placeholder="输入观众的原始昵称" value={name} onChange={event => setName(event.target.value)} />
-      <button className="button button-small" disabled={!name.trim() || names.includes(name)}><Plus size={16} />添加</button>
-    </form>
-    {names.length > 0 && <ul className="chips">{names.map((item, index) => <li key={`${index}-${item}`}>
-      {item}<button type="button" aria-label={`移除 ${item}`} onClick={() => onChange(names.filter((_, i) => i !== index))}><X size={13} /></button>
-    </li>)}</ul>}
   </div>;
 }

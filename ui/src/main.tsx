@@ -1,19 +1,21 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {AudioLines, Check, CircleAlert, FileText, Monitor, Radio, RotateCcw, Save, UsersRound} from 'lucide-react';
-import {EventsPanel, Intro, ViewersPanel, VoicePanel} from './panels';
+import {AudioLines, Check, CircleAlert, FileText, Monitor, Radio, RotateCcw, Save, SlidersHorizontal, UsersRound} from 'lucide-react';
+import {EventsPanel, RulesPanel, VoicePanel} from './panels';
+import {ViewersPanel} from './viewers';
 import {audioSettings, request, toConfig, toDraft, withoutAudioSettings, type AudioSettings, type Draft, type Snapshot,
   type ViewerVoiceState, type Voice} from './settings';
 import './style.css';
 
 const pages = [
+  {id: 'viewers', label: '观众管理', icon: UsersRound},
   {id: 'voice', label: '音色与试听', icon: AudioLines},
   {id: 'events', label: '播报事件', icon: Radio},
-  {id: 'viewers', label: '观众规则', icon: UsersRound},
+  {id: 'rules', label: '换音规则', icon: SlidersHorizontal},
 ] as const;
 
 function App() {
-  const [page, setPage] = useState<typeof pages[number]['id']>('voice');
+  const [page, setPage] = useState<typeof pages[number]['id']>('viewers');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<Draft | null>(null);
@@ -30,7 +32,6 @@ function App() {
   const [fishError, setFishError] = useState('');
   const [viewerState, setViewerState] = useState<ViewerVoiceState | null>(null);
   const [viewerError, setViewerError] = useState('');
-  const [selected, setSelected] = useState('');
   const rulesDirty = Boolean(draft && baseline && JSON.stringify(withoutAudioSettings(draft)) !== JSON.stringify(withoutAudioSettings(baseline)));
   const audioDirty = Boolean(draft && baseline && JSON.stringify(audioSettings(draft)) !== JSON.stringify(audioSettings(baseline)));
   const dirty = rulesDirty || audioDirty;
@@ -69,7 +70,7 @@ function App() {
       try {
         const state = await request<ViewerVoiceState>('viewer-state');
         if (!stopped) {
-          setViewerState(state);
+          setViewerState(previous => JSON.stringify(previous) === JSON.stringify(state) ? previous : state);
           setViewerError('');
         }
       } catch {
@@ -180,39 +181,38 @@ function App() {
   const platform = snapshot?.platform === 'win32' ? 'Windows' : 'macOS';
   const status = loading ? '正在载入' : saving ? '正在保存' : dirty ? '有未保存的修改' : snapshot ? '配置已载入' : '配置未载入';
 
-  return <div className="app-shell">
-    <aside className="sidebar">
+  return <div className={page === 'viewers' ? 'app-shell managing' : 'app-shell'}>
+    <header className="toolbar">
       <div className="brand"><span className="brand-icon"><AudioLines size={25} /></span>
-        <div><strong>blivechat-say</strong><span>语音播报控制台</span></div>
+        <strong>blivechat-say</strong>
       </div>
       <nav aria-label="设置页面">
         {pages.map(item => <button type="button" key={item.id} aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}>
           <item.icon size={19} /><span>{item.label}</span>
         </button>)}
       </nav>
-      {snapshot && <div className="host"><Monitor size={17} /><span>{platform} 本机</span></div>}
-    </aside>
-    <main className="workspace">
-      <div className="toolbar"><div className="sync-state" role="status"><span className={dirty ? 'status-dot dirty' : 'status-dot'} />{status}</div>
-        <div className="toolbar-actions">
-          <button type="button" className="button reload" title="重新载入配置" aria-label="重新载入配置" onClick={reload} disabled={loading || saving}><RotateCcw size={16} /></button>
-          <button type="button" className="button primary" disabled={!rulesDirty || saving || loading} onClick={save}><Save size={17} />保存设置</button>
-          {(page === 'voice' || audioDirty) && <button type="button" className="button primary" disabled={!audioDirty || saving || loading}
-            onClick={saveAudio}><Save size={17} />保存音色库与音量</button>}
+      <div className="toolbar-actions">
+        <div className="sync-state" role="status" title={status}><span className={dirty ? 'status-dot dirty' : 'status-dot'} /><span>{status}</span></div>
+        <button type="button" className="button reload" title="重新载入配置" aria-label="重新载入配置" onClick={reload} disabled={loading || saving}><RotateCcw size={16} /></button>
+        <button type="button" className="button primary" disabled={!rulesDirty || saving || loading} onClick={save}><Save size={17} />保存设置</button>
+        {(page === 'voice' || audioDirty) && <button type="button" className="button primary" disabled={!audioDirty || saving || loading}
+          onClick={saveAudio}><Save size={17} />保存音色库与音量</button>}
+      </div>
+    </header>
+    <main className="content">
+      <h1 className="sr-only">{pages.find(item => item.id === page)?.label}</h1>
+      {error && <div className="notice error" role="alert"><CircleAlert size={18} />{error}</div>}
+      {message && <div className="notice" role="status"><Check size={18} />{message}</div>}
+      {draft && snapshot && baseline && <fieldset className="panels" disabled={saving || loading} aria-label="设置选项">
+        {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} />}
+        {page === 'events' && <EventsPanel draft={draft} change={change} />}
+        {page === 'rules' && <RulesPanel draft={draft} change={change} />}
+        <div className="viewer-page" hidden={page !== 'viewers'}>
+          <ViewersPanel draft={draft} change={change} voices={voices} baseline={baseline} platform={snapshot.platform}
+            viewerState={viewerState} viewerError={viewerError} />
         </div>
-      </div>
-      <div className="content">
-        <Intro page={page} />
-        {error && <div className="notice error" role="alert"><CircleAlert size={18} />{error}</div>}
-        {message && <div className="notice" role="status"><Check size={18} />{message}</div>}
-        {draft && snapshot && <fieldset className="panels" disabled={saving || loading} aria-label="设置选项">
-          {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} />}
-          {page === 'events' && <EventsPanel draft={draft} change={change} />}
-          {page === 'viewers' && <ViewersPanel draft={draft} change={change} voices={voices} saved={snapshot.config} platform={snapshot.platform}
-            viewerState={viewerState} viewerError={viewerError} selected={selected} select={setSelected} />}
-        </fieldset>}
-        {snapshot && <footer className="config-path"><FileText size={15} /><span>配置文件</span><code title={snapshot.path}>{snapshot.path}</code></footer>}
-      </div>
+      </fieldset>}
+      {snapshot && <footer className="config-path"><Monitor size={14} /><span>{platform} 本机</span><FileText size={14} /><code title={snapshot.path}>{snapshot.path}</code></footer>}
     </main>
   </div>;
 }
