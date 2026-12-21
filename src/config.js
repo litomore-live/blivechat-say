@@ -3,6 +3,7 @@ import {homedir} from 'node:os';
 import {dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isFishModelId} from './fish-audio.js';
+import {LocalizedError} from './localized-error.js';
 
 export function configPath(env = process.env, home = homedir()) {
   const base = env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(home, '.config');
@@ -20,91 +21,111 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 const nonnegativeInteger = value => Number.isSafeInteger(value) && value >= 0;
 
 function validateVoiceLimit(limit, path) {
-  if (!nonnegativeInteger(limit)) throw new Error(`${path} 必须是非负整数`);
+  if (!nonnegativeInteger(limit)) throw new LocalizedError(`${path} must be a nonnegative integer.`, `${path} 必须是非负整数`);
 }
 
 function validatePlaybackGain(gain, path) {
-  if (!Number.isFinite(gain) || gain < 0 || gain > 2) throw new Error(`${path} 必须是 0 到 2 的数字`);
+  if (!Number.isFinite(gain) || gain < 0 || gain > 2) {
+    throw new LocalizedError(`${path} must be a number from 0 to 2.`, `${path} 必须是 0 到 2 的数字`);
+  }
 }
 
 function validateReplacements(value, path) {
   if (!isObject(value) || Object.entries(value).some(([key, reading]) => !key.length || typeof reading !== 'string')) {
-    throw new Error(`${path} 必须是以非空字符串为键、字符串为值的对象`);
+    throw new LocalizedError(`${path} must be an object with nonempty keys and string values.`, `${path} 必须是以非空字符串为键、字符串为值的对象`);
   }
 }
 
 export function validateConfig(input, platform = process.platform) {
-  if (!isObject(input)) throw new Error('配置必须是 JSON 对象');
+  if (!isObject(input)) throw new LocalizedError('Settings must be a JSON object.', '配置必须是 JSON 对象');
   // Older configs used an empty template to turn off an event.
   const {templates, ...settings} = input;
   for (const key of Object.keys(settings)) {
-    if (!Object.hasOwn(defaults, key)) throw new Error(`未知配置项：${key}`);
+    if (!Object.hasOwn(defaults, key)) throw new LocalizedError(`Unknown setting “${key}”.`, `未知配置项：${key}`);
   }
   for (const key of ['default', 'fishAudioVoices', 'users', 'templates', 'events']) {
-    if (input[key] !== undefined && !isObject(input[key])) throw new Error(`${key} 必须是对象`);
+    if (input[key] !== undefined && !isObject(input[key])) throw new LocalizedError(`${key} must be an object.`, `${key} 必须是对象`);
   }
   const events = {...defaults.events};
   for (const [key, template] of Object.entries(templates ?? {})) {
-    if (!Object.hasOwn(events, key) || typeof template !== 'string') throw new Error(`无效的旧模板：${key}`);
+    if (!Object.hasOwn(events, key) || typeof template !== 'string') {
+      throw new LocalizedError(`Invalid legacy template “${key}”.`, `无效的旧模板：${key}`);
+    }
     events[key] = template.length > 0;
   }
   for (const [key, enabled] of Object.entries(settings.events ?? {})) {
-    if (!Object.hasOwn(events, key) || typeof enabled !== 'boolean') throw new Error(`无效的播报开关：${key}`);
+    if (!Object.hasOwn(events, key) || typeof enabled !== 'boolean') {
+      throw new LocalizedError(`Invalid event switch “${key}”.`, `无效的播报开关：${key}`);
+    }
     events[key] = enabled;
   }
   const config = {...defaults, ...settings, default: {...defaults.default, ...settings.default}, users: {...settings.users}, events};
   const fishAudioVoices = {};
   for (const [id, name] of Object.entries(settings.fishAudioVoices ?? defaults.fishAudioVoices)) {
     if (!isFishModelId(id) || typeof name !== 'string') {
-      throw new Error('fishAudioVoices 必须以 32 位十六进制 Model ID 为键、音色名称为值');
+      throw new LocalizedError('fishAudioVoices must map 32-digit hexadecimal Model IDs to voice names.', 'fishAudioVoices 必须以 32 位十六进制 Model ID 为键、音色名称为值');
     }
     const modelId = id.toLowerCase();
-    if (Object.hasOwn(fishAudioVoices, modelId)) throw new Error(`Fish Audio Model ID 重复：${modelId}`);
+    if (Object.hasOwn(fishAudioVoices, modelId)) {
+      throw new LocalizedError(`Duplicate Fish Audio Model ID “${modelId}”.`, `Fish Audio Model ID 重复：${modelId}`);
+    }
     fishAudioVoices[modelId] = name.trim();
   }
   config.fishAudioVoices = fishAudioVoices;
   for (const key of Object.keys(config.default)) {
-    if (!Object.hasOwn(defaults.default, key)) throw new Error(`未知默认配置项：${key}`);
+    if (!Object.hasOwn(defaults.default, key)) throw new LocalizedError(`Unknown default setting “${key}”.`, `未知默认配置项：${key}`);
   }
   const gains = config.default.playbackGains;
-  if (!isObject(gains)) throw new Error('default.playbackGains 必须是对象');
+  if (!isObject(gains)) throw new LocalizedError('default.playbackGains must be an object.', 'default.playbackGains 必须是对象');
   for (const [source, gain] of Object.entries(gains)) {
-    if (!Object.hasOwn(defaults.default.playbackGains, source)) throw new Error(`未知播放音量来源：${source}`);
+    if (!Object.hasOwn(defaults.default.playbackGains, source)) {
+      throw new LocalizedError(`Unknown playback source “${source}”.`, `未知播放音量来源：${source}`);
+    }
     validatePlaybackGain(gain, `default.playbackGains.${source}`);
   }
   config.default.playbackGains = {...defaults.default.playbackGains, ...gains};
   validateReplacements(config.default.replacements, 'default.replacements');
   validateVoiceLimit(config.default.dailyVoiceChangeLimit, 'default.dailyVoiceChangeLimit');
   for (const key of ['allowFishAudioVoiceCommands', 'followWebFallback']) {
-    if (typeof config[key] !== 'boolean') throw new Error(`${key} 必须是布尔值`);
+    if (typeof config[key] !== 'boolean') throw new LocalizedError(`${key} must be a boolean.`, `${key} 必须是布尔值`);
   }
   for (const key of ['ignoredUsers', 'ignoredEnterUsers']) {
     if (!Array.isArray(config[key]) || !config[key].every(name => typeof name === 'string' && name.trim())) {
-      throw new Error(`${key} 必须是非空用户名组成的数组`);
+      throw new LocalizedError(`${key} must be an array of nonempty viewer names.`, `${key} 必须是非空用户名组成的数组`);
     }
   }
   for (const key of ['voice', 'audioDevice']) {
-    if (typeof config.default[key] !== 'string') throw new Error(`default.${key} 必须是字符串`);
+    if (typeof config.default[key] !== 'string') throw new LocalizedError(`default.${key} must be a string.`, `default.${key} 必须是字符串`);
   }
   for (const key of ['maxQueueSize', 'maxAgeSeconds', 'maxLength']) {
-    if (!Number.isSafeInteger(config[key]) || config[key] < 1) throw new Error(`${key} 必须是正整数`);
+    if (!Number.isSafeInteger(config[key]) || config[key] < 1) {
+      throw new LocalizedError(`${key} must be a positive integer.`, `${key} 必须是正整数`);
+    }
   }
   if (!Array.isArray(config.roomIds) || !config.roomIds.every(id => Number.isSafeInteger(id) && id > 0)) {
-    throw new Error('roomIds 必须是正整数数组');
+    throw new LocalizedError('Room IDs must be positive integers.', 'roomIds 必须是正整数数组');
   }
   if (config.ownerRoomId !== null && (!Number.isSafeInteger(config.ownerRoomId) || config.ownerRoomId < 1)) {
-    throw new Error('ownerRoomId 必须是直播间号（正整数）或 null');
+    throw new LocalizedError('ownerRoomId must be a positive integer or null.', 'ownerRoomId 必须是直播间号（正整数）或 null');
   }
   const {rate, volume, audioDevice} = config.default;
   if (rate !== null && (!Number.isInteger(rate) || (platform === 'win32' ? rate < -10 || rate > 10 : rate <= 0))) {
-    throw new Error(platform === 'win32' ? 'Windows rate 必须是 -10 到 10 的整数' : 'macOS rate 必须是正整数');
+    throw platform === 'win32'
+      ? new LocalizedError('Windows speech rate must be an integer from −10 to 10.', 'Windows rate 必须是 -10 到 10 的整数')
+      : new LocalizedError('macOS speech rate must be a positive integer.', 'macOS rate 必须是正整数');
   }
-  if (volume !== null && (!Number.isInteger(volume) || volume < 0 || volume > 100)) throw new Error('volume 必须是 0 到 100 的整数');
-  if (platform === 'darwin' && volume !== null) throw new Error('volume 仅支持 Windows；macOS 请调整系统音量');
-  if (platform === 'win32' && audioDevice) throw new Error('audioDevice 仅支持 macOS');
+  if (volume !== null && (!Number.isInteger(volume) || volume < 0 || volume > 100)) {
+    throw new LocalizedError('Volume must be an integer from 0 to 100.', 'volume 必须是 0 到 100 的整数');
+  }
+  if (platform === 'darwin' && volume !== null) {
+    throw new LocalizedError('Volume is only available on Windows. On macOS, adjust the system volume.', 'volume 仅支持 Windows；macOS 请调整系统音量');
+  }
+  if (platform === 'win32' && audioDevice) {
+    throw new LocalizedError('Audio output selection is only available on macOS.', 'audioDevice 仅支持 macOS');
+  }
   for (const [author, settings] of Object.entries(config.users)) {
     if (!author.trim() || !isObject(settings)) {
-      throw new Error('users 中的用户名不能为空，每位用户的设置必须是对象');
+      throw new LocalizedError('Each viewer must have a nonempty name and a settings object.', 'users 中的用户名不能为空，每位用户的设置必须是对象');
     }
     for (const [key, value] of Object.entries(settings)) {
       const path = `users[${JSON.stringify(author)}].${key}`;
@@ -112,15 +133,18 @@ export function validateConfig(input, platform = process.platform) {
       else if (key === 'playbackGain') validatePlaybackGain(value, path);
       else if (key === 'dailyVoiceChangeLimit') validateVoiceLimit(value, path);
       else if (key === 'chatBodyOnly') {
-        if (typeof value !== 'boolean') throw new Error(`${path} 必须是布尔值`);
+        if (typeof value !== 'boolean') throw new LocalizedError(`${path} must be a boolean.`, `${path} 必须是布尔值`);
       } else if (key === 'voiceChangeUsage') {
         if (!isObject(value) || typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value.date)
           || typeof value.inherited !== 'boolean' || !nonnegativeInteger(value.limit)
           || !nonnegativeInteger(value.count) || value.count > value.limit) {
-          throw new Error(`${path} 的日期、上限或已用次数无效`);
+          throw new LocalizedError(`Invalid date, limit or usage count in ${path}.`, `${path} 的日期、上限或已用次数无效`);
         }
-      } else if (key !== 'voice' && key !== 'spokenName') throw new Error(`未知用户配置项：${path}`);
-      else if (typeof value !== 'string' || !value.trim()) throw new Error(`${path} 必须是非空字符串`);
+      } else if (key !== 'voice' && key !== 'spokenName') {
+        throw new LocalizedError(`Unknown viewer setting “${path}”.`, `未知用户配置项：${path}`);
+      } else if (typeof value !== 'string' || !value.trim()) {
+        throw new LocalizedError(`${path} must be a nonempty string.`, `${path} 必须是非空字符串`);
+      }
     }
   }
   return config;
@@ -140,9 +164,15 @@ export function configFileSettings(config, existing) {
 }
 
 export function validateVoices(config, catalog) {
-  const entries = [['默认', config.default.voice], ...Object.entries(config.users).map(([author, settings]) => [`用户「${author}」的`, settings.voice])];
-  for (const [label, voice] of entries) {
-    if (voice && !catalog.has(voice)) throw new Error(`${label}音色「${voice}」不可用，请运行 npm run voices 查看完整名称`);
+  function check(voice, english, chinese) {
+    if (voice && !catalog.has(voice)) {
+      throw new LocalizedError(`${english} “${voice}” is unavailable. Run npm run voices to see the full names.`,
+        `${chinese}音色「${voice}」不可用，请运行 npm run voices 查看完整名称`);
+    }
+  }
+  check(config.default.voice, 'Default voice', '默认');
+  for (const [author, settings] of Object.entries(config.users)) {
+    check(settings.voice, `${author}’s voice`, `用户「${author}」的`);
   }
 }
 

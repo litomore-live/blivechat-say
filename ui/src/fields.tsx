@@ -1,5 +1,6 @@
 import {useId, type ReactNode} from 'react';
 import {ChevronDown, Cloud, Plus, X} from 'lucide-react';
+import {useMessages} from './i18n';
 import {replacement, type Replacement, type Voice} from './settings';
 
 export type VoiceOptions = {
@@ -35,8 +36,8 @@ const voiceKey = (voice: Voice) => voice.identifier || voice.name;
 const locale = (voice: Voice) => voice.languageCode ?? voice.culture ?? voice.language;
 const voiceLabel = (voice: Voice) => [voice.displayName, locale(voice)?.replaceAll('_', '-')].filter(Boolean).join(' · ');
 
-export function displayVoice(value: string, voices: VoiceOptions) {
-  if (!value) return '系统默认音色';
+export function displayVoice(value: string, voices: VoiceOptions, systemVoice: string) {
+  if (!value) return systemVoice;
   const fish = value.startsWith('fish:');
   const available = value.startsWith('edge:') ? voices.edge ?? [] : fish ? voices.fish : voices.native;
   const key = fish ? value.toLowerCase() : value;
@@ -57,6 +58,7 @@ function options(voices: Voice[]) {
 export function VoicePicker({label, empty, value, onChange, voices}: {
   label: string; empty: string; value: string; onChange: (value: string) => void; voices: VoiceOptions;
 }) {
+  const t = useMessages();
   const native = options(voices.native);
   const edge = options(voices.edge ?? []);
   const fish = options(voices.fish);
@@ -71,40 +73,41 @@ export function VoicePicker({label, empty, value, onChange, voices}: {
         <select value={selectedValue} onChange={event => onChange(event.target.value)}>
           <option value="">{empty}</option>
           {value && !customFish && !all.some(voice => voiceKey(voice) === value) && <option value={value}>{alias ? voiceLabel(alias) : value}</option>}
-          {native.length > 0 && <optgroup label="系统音色">{native.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}</optgroup>}
-          {edge.length > 0 && <optgroup label="Edge 在线音色">{edge.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}</optgroup>}
-          {(fish.length > 0 || customFish) && <optgroup label="Fish Audio 在线音色">
+          {native.length > 0 && <optgroup label={t.native}>{native.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}</optgroup>}
+          {edge.length > 0 && <optgroup label={t.edge}>{edge.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}</optgroup>}
+          {(fish.length > 0 || customFish) && <optgroup label={t.fish}>
             {fish.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}
-            <option value="fish:">自定义音色</option>
+            <option value="fish:">{t.customVoice}</option>
           </optgroup>}
         </select>
         <ChevronDown size={16} aria-hidden="true" />
       </span>
     </Field>
-    {customFish && <Field label="Fish Audio 音色 ID" hint="在 Fish Audio 的音色页面复制 Model ID。">
+    {customFish && <Field label={t.fishId} hint={t.fishIdHint}>
       <input spellCheck={false} value={value.slice(5)} onChange={event => onChange('fish:' + event.target.value.trim())} />
     </Field>}
-    {voices.nativeError && <p className="field-error" role="alert">系统音色读取失败：{voices.nativeError}</p>}
+    {voices.nativeError && <p className="field-error" role="alert">{t.nativeError} · {voices.nativeError}</p>}
     {voices.edge === null && <button type="button" className="text-button" disabled={voices.edgeLoading} onClick={voices.loadEdge}>
-      <Cloud size={16} />{voices.edgeLoading ? '正在加载 Edge 音色…' : '加载 Edge 在线音色'}
+      <Cloud size={16} />{voices.edgeLoading ? t.loadingEdge : t.loadEdge}
     </button>}
-    {voices.edgeError && <p className="field-error" role="alert">{voices.edgeError}</p>}
-    {voices.fishError && <p className="field-error" role="alert">Fish Audio 音色读取失败：{voices.fishError}</p>}
+    {voices.edgeError && <p className="field-error" role="alert">{t.edgeError} · {voices.edgeError}</p>}
+    {voices.fishError && <p className="field-error" role="alert">{t.fishError} · {voices.fishError}</p>}
   </div>;
 }
 
 export function ReplacementEditor({items, onChange}: {items: Replacement[]; onChange: (items: Replacement[]) => void}) {
+  const t = useMessages();
   function update(id: string, change: Partial<Replacement>) {
     onChange(items.map(item => item.id === id ? {...item, ...change} : item));
   }
   return <div className="replacement-editor">
     {items.map((item, index) => <div className="replacement-row" key={item.id}>
-      <input aria-label={`原文 ${index + 1}`} placeholder="原文，如 233" value={item.original} onChange={event => update(item.id, {original: event.target.value})} />
+      <input aria-label={`${t.original} ${index + 1}`} placeholder={t.originalExample} value={item.original} onChange={event => update(item.id, {original: event.target.value})} />
       <span aria-hidden="true">→</span>
-      <input aria-label={`读音 ${index + 1}`} placeholder="读成，如 哈哈哈" value={item.reading} onChange={event => update(item.id, {reading: event.target.value})} />
-      <button type="button" className="icon-button" aria-label={`删除读音 ${index + 1}`} onClick={() => onChange(items.filter(row => row.id !== item.id))}><X size={16} /></button>
+      <input aria-label={`${t.reading} ${index + 1}`} placeholder={t.readingExample} value={item.reading} onChange={event => update(item.id, {reading: event.target.value})} />
+      <button type="button" className="icon-button" aria-label={`${t.deleteReading} ${index + 1}`} onClick={() => onChange(items.filter(row => row.id !== item.id))}><X size={16} /></button>
     </div>)}
-    <button type="button" className="button button-small" onClick={() => onChange([...items, replacement()])}><Plus size={16} />添加读音</button>
+    <button type="button" className="button button-small" onClick={() => onChange([...items, replacement()])}><Plus size={16} />{t.addReading}</button>
   </div>;
 }
 

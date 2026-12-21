@@ -1,4 +1,5 @@
 import {playOnlineAudio, runPlayback} from './playback.js';
+import {LocalizedError} from './localized-error.js';
 
 export const defaultFishVoice = 'fish:default';
 export const isFishVoice = voice => voice?.startsWith('fish:');
@@ -6,7 +7,7 @@ export const isFishModelId = id => /^[a-fA-F0-9]{32}$/u.test(id);
 
 export function fishVoice(voice, displayName) {
   if (voice !== defaultFishVoice && (!isFishVoice(voice) || !isFishModelId(voice.slice(5)))) {
-    throw new Error('Fish Audio 音色必须是 fish:default 或 fish: 加上 32 位音色 ID');
+    throw new LocalizedError('Use fish:default or fish: followed by a 32-digit Model ID.', 'Fish Audio 音色必须是 fish:default 或 fish: 加上 32 位音色 ID');
   }
   return {
     name: voice, identifier: voice, engine: 'fish',
@@ -18,12 +19,14 @@ const apiKeyName = 'FISH_AUDIO_S3_PRO_FREE_API_KEY';
 const apiOrigin = 'https://api.fish.audio';
 function apiKey() {
   const key = process.env[apiKeyName]?.trim();
-  if (!key) throw new Error(`Fish Audio 缺少环境变量 ${apiKeyName}`);
+  if (!key) throw new LocalizedError(`Set the ${apiKeyName} environment variable for Fish Audio.`, `Fish Audio 缺少环境变量 ${apiKeyName}`);
   return key;
 }
 
 export async function lookupFishModel(id) {
-  if (typeof id !== 'string' || !isFishModelId(id)) throw new Error('请输入 32 位十六进制 Model ID');
+  if (typeof id !== 'string' || !isFishModelId(id)) {
+    throw new LocalizedError('Enter a 32-digit hexadecimal Model ID.', '请输入 32 位十六进制 Model ID');
+  }
   const response = await fetch(`${apiOrigin}/model/${id.toLowerCase()}`, {
     headers: {Authorization: `Bearer ${apiKey()}`},
     redirect: 'error',
@@ -31,10 +34,12 @@ export async function lookupFishModel(id) {
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`Fish Audio 音色名称读取失败（HTTP ${response.status}）`);
+    throw new LocalizedError(`Couldn’t get the Fish Audio voice name (HTTP ${response.status}).`, `Fish Audio 音色名称读取失败（HTTP ${response.status}）`);
   }
   const {title} = await response.json();
-  if (typeof title !== 'string' || !title.trim()) throw new Error('Fish Audio 未返回音色名称');
+  if (typeof title !== 'string' || !title.trim()) {
+    throw new LocalizedError('Fish Audio did not return a voice name.', 'Fish Audio 未返回音色名称');
+  }
   return title.trim();
 }
 
@@ -42,7 +47,7 @@ export async function synthesizeFishAudio(text, options, signal, platform = proc
   try {
     return await synthesize(text, options, platform === 'win32', signal);
   } catch (error) {
-    if (error.name === 'TimeoutError') throw new Error('Fish Audio 请求超时', {cause: error});
+    if (error.name === 'TimeoutError') throw new LocalizedError('Fish Audio request timed out.', 'Fish Audio 请求超时', {cause: error});
     throw error;
   }
 }
@@ -72,21 +77,22 @@ async function synthesize(text, {voice, rate, volume}, windows, signal) {
   if (!response.ok) {
     await response.body?.cancel();
     const details = {
-      400: '请检查音色 ID 和播报设置',
-      401: `请检查 ${apiKeyName}`,
-      402: '免费模型当前不可用',
-      429: '请求过于频繁',
+      400: ['Check the voice ID and speech settings.', '请检查音色 ID 和播报设置'],
+      401: [`Check ${apiKeyName}.`, `请检查 ${apiKeyName}`],
+      402: ['The free model is currently unavailable.', '免费模型当前不可用'],
+      429: ['Too many requests.', '请求过于频繁'],
     };
-    const detail = details[response.status];
-    throw new Error(`Fish Audio 请求失败（HTTP ${response.status}）${detail ? `：${detail}` : ''}`);
+    const [english, chinese] = details[response.status] ?? [];
+    throw new LocalizedError(`Fish Audio request failed (HTTP ${response.status}).${english ? ` ${english}` : ''}`,
+      `Fish Audio 请求失败（HTTP ${response.status}）${chinese ? `：${chinese}` : ''}`);
   }
   const audio = Buffer.from(await response.arrayBuffer());
-  if (!audio.length) throw new Error('Fish Audio 返回了空音频');
+  if (!audio.length) throw new LocalizedError('Fish Audio returned empty audio.', 'Fish Audio 返回了空音频');
   return windows ? wavFromPcm(audio) : audio;
 }
 
 function wavFromPcm(audio) {
-  if (audio.length % 2 !== 0) throw new Error('Fish Audio 返回了不完整的 PCM 音频');
+  if (audio.length % 2 !== 0) throw new LocalizedError('Fish Audio returned incomplete PCM audio.', 'Fish Audio 返回了不完整的 PCM 音频');
   // Fish Audio returns signed 16-bit, 44.1 kHz mono samples.
   const header = Buffer.alloc(44);
   header.write('RIFF', 0);

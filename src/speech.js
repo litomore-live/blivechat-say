@@ -5,10 +5,11 @@ import {isFishVoice, speakFishAudio, synthesizeFishAudio} from './fish-audio.js'
 import {cleanText, replaceContent} from './messages.js';
 import {playMacAudio, playOnlineAudio, runPlayback, runPlayer, withAudioFile} from './playback.js';
 import {detectLanguage, hasLocalizedAnnouncement} from './voice-selection.js';
+import {LocalizedError} from './localized-error.js';
 
 export function previewSpeech(sample, {config, catalog, say, author, platform, useExactVoice = false}) {
   const text = cleanText(replaceContent(sample, config.default.replacements), config.maxLength);
-  if (!text) throw new Error('试听文本不能为空');
+  if (!text) throw new LocalizedError('Preview text is empty after applying the readings.', '试听文本不能为空');
   const language = useExactVoice ? undefined : detectLanguage(text);
   return speakAnnouncement({text, author, language, contentLanguage: language}, {config, catalog, say, platform});
 }

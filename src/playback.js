@@ -3,6 +3,7 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {LocalizedError} from './localized-error.js';
 import {ensureHelper} from '../../voices/src/helper.js';
 
 const macPlayer = fileURLToPath(new URL('../native/play-audio.swift', import.meta.url));
@@ -51,7 +52,9 @@ export function runPlayer(command, args, {signal, input, ...options}) {
     child.once('error', error => { failure = error; });
     child.once('close', code => {
       if (code === 0) resolve();
-      else reject(failure ?? new Error(stderr.trim() || `音频播放失败（退出代码 ${code}）`));
+      else if (failure) reject(failure);
+      else if (stderr.trim()) reject(new Error(stderr.trim()));
+      else reject(new LocalizedError(`Audio playback failed (exit code ${code}).`, `音频播放失败（退出代码 ${code}）`));
     });
   });
 }

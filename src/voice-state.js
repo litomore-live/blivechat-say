@@ -2,6 +2,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {userSettings, validateConfig} from './config.js';
+import {LocalizedError} from './localized-error.js';
 
 export function voiceDatabasePath(configPath) {
   return configPath.replace(/\.json$/iu, '') + '.sqlite3';
@@ -13,7 +14,9 @@ export function localDate(date) {
 }
 
 export function assertVoiceUnlocked(rules, author) {
-  if (userSettings(rules, author)?.voice !== undefined) throw new Error(`${author} 的音色已由配置锁定`);
+  if (userSettings(rules, author)?.voice !== undefined) {
+    throw new LocalizedError(`The voice for “${author}” is locked in the configuration.`, `${author} 的音色已由配置锁定`);
+  }
 }
 
 function quota(config, author) {

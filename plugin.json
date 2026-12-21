@@ -1,8 +1,8 @@
 {
-  "name": "原生语音播报",
+  "name": "Native Speech",
   "version": "0.1.0",
   "author": "LitoMore",
-  "description": "系统原生语音播报，支持弹幕、进场和关注。配置位于 ~/.config/blivechat-say/config.json，保存后自动加载。",
+  "description": "Read chat, room entries and follows aloud. The plugin automatically reloads settings when you save ~/.config/blivechat-say/config.json.",
   "run": "node src/index.js",
   "enabled": false
 }

@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {messages, readLocale, setDocumentLocale} from '../ui/src/i18n.ts';
+import {errorText, previewSettings, toConfig, toDraft} from '../ui/src/settings.ts';
+import {validateConfig} from '../src/config.js';
+
+test('the console defaults to English and remembers the interface language in the browser', t => {
+  const document = {documentElement: {}};
+  const storage = new Map();
+  globalThis.window = {document, localStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)}};
+  t.after(() => { delete globalThis.window; });
+  assert.equal(readLocale(), 'en');
+  setDocumentLocale('zh-CN');
+  assert.equal(readLocale(), 'zh-CN');
+  assert.equal(document.documentElement.lang, 'zh-CN');
+  assert.match(document.title, /语音播报控制台/u);
+  setDocumentLocale('en');
+  assert.equal(readLocale(), 'en');
+  assert.equal(document.documentElement.lang, 'en');
+  assert.match(document.title, /Speech console/u);
+
+  Object.defineProperty(window, 'localStorage', {get() { throw new Error('Storage disabled'); }});
+  assert.equal(readLocale(), 'en');
+  setDocumentLocale('zh-CN');
+  assert.equal(document.documentElement.lang, 'zh-CN');
+});
+
+test('both languages cover the same controls and preserve viewer and voice data', () => {
+  assert.deepEqual(Object.keys(messages.en).sort(), Object.keys(messages['zh-CN']).sort());
+  const config = validateConfig({default: {voice: '婷婷'}, users: {Alice: {spokenName: '艾莉丝'}}});
+  const draft = toDraft(config);
+  for (const t of Object.values(messages)) {
+    assert.ok(t.currentVoice(config.default.voice, true).includes('婷婷'));
+  }
+  assert.deepEqual(toConfig(draft), config);
+  draft.maxLength = null;
+  assert.throws(() => previewSettings(draft), error => {
+    assert.match(errorText(error, 'en'), /maximum number of characters/u);
+    assert.match(errorText(error, 'zh-CN'), /最大播报字数/u);
+    return true;
+  });
+});

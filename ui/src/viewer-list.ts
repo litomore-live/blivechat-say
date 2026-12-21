@@ -1,7 +1,7 @@
 import type {Draft, ViewerVoiceState} from './settings';
 
 const collator = new Intl.Collator('zh-CN', {numeric: true});
-export const filters = ['全部', '已设置', '已忽略', '未保存'] as const;
+export const filters = ['all', 'configured', 'ignored', 'unsaved'] as const;
 export type Filter = typeof filters[number];
 
 function lookup<T>(items: Record<string, T>, name: string) {
@@ -59,9 +59,9 @@ export function editViewerVoice(draft: Draft, {name, user, saved, live}: Viewer,
 export function filterViewers(viewers: Viewer[], filter: Filter, search: string) {
   const query = search.trim().toLowerCase();
   return viewers.filter(({name, user, voice, voiceName, ignoreAll, ignoreEnter, changed}) => {
-    if (filter === '已设置' && !user) return false;
-    if (filter === '已忽略' && !ignoreAll && !ignoreEnter) return false;
-    if (filter === '未保存' && !changed) return false;
+    if (filter === 'configured' && !user) return false;
+    if (filter === 'ignored' && !ignoreAll && !ignoreEnter) return false;
+    if (filter === 'unsaved' && !changed) return false;
     return !query || [name, user?.spokenName, voiceName, voice].some(value => value?.toLowerCase().includes(query));
   });
 }

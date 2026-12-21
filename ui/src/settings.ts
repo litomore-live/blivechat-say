@@ -1,3 +1,18 @@
+import type {Locale} from './i18n';
+
+class UiError extends Error {
+  chinese: string;
+
+  constructor(english: string, chinese: string) {
+    super(english);
+    this.chinese = chinese;
+  }
+}
+
+export function errorText(error: Error | null, locale: Locale) {
+  return locale === 'zh-CN' && error instanceof UiError ? error.chinese : error?.message ?? '';
+}
+
 export type EventKey = 'text' | 'enter' | 'follow' | 'like' | 'superChat' | 'paidGift' | 'freeGift' | 'member';
 
 type Viewer = {
@@ -89,18 +104,20 @@ export function toDraft(config: Config): Draft {
   return {...config, default: {...config.default, replacements: rows(config.default.replacements)}, users, voiceChanges: {}, roomIds: config.roomIds.join(', ')};
 }
 
-function toReplacements(rows: Replacement[], label: string) {
+function toReplacements(rows: Replacement[], name?: string) {
+  const label = name ? `Readings for “${name}”` : 'Global readings';
+  const chinese = name ? `「${name}」的自定义读音` : '全局自定义读音';
   const readings = new Map<string, string>();
   for (const {original, reading} of rows) {
-    if (!original) throw new Error(`${label}中有一条规则没有填写原文。`);
-    if (readings.has(original)) throw new Error(`${label}中重复填写了「${original}」。`);
+    if (!original) throw new UiError(`${label} · Enter the original text for each reading.`, `${chinese}中有一条规则没有填写原文。`);
+    if (readings.has(original)) throw new UiError(`${label} · “${original}” appears more than once.`, `${chinese}中重复填写了「${original}」。`);
     readings.set(original, reading);
   }
   return Object.fromEntries(readings);
 }
 
-function required(value: number | null, label: string) {
-  if (value === null) throw new Error(`请填写${label}。`);
+function required(value: number | null, english: string, chinese: string) {
+  if (value === null) throw new UiError(`Enter ${english}.`, `请填写${chinese}。`);
   return value;
 }
 
@@ -116,10 +133,10 @@ export function withoutAudioSettings<T extends {fishAudioVoices: unknown; defaul
 
 export function previewSettings(draft: Draft) {
   const {replacements, dailyVoiceChangeLimit, playbackGains, ...speech} = draft.default;
-  const maxLength = required(draft.maxLength, '最大播报字数');
+  const maxLength = required(draft.maxLength, 'the maximum number of characters per announcement', '最大播报字数');
   const audio = audioSettings(draft);
   return {
-    default: {...speech, playbackGains: audio.playbackGains, replacements: toReplacements(replacements, '全局自定义读音')},
+    default: {...speech, playbackGains: audio.playbackGains, replacements: toReplacements(replacements)},
     maxLength, fishAudioVoices: audio.fishAudioVoices,
   };
 }
@@ -128,14 +145,14 @@ export function toConfig(draft: Draft): Config {
   const {voiceChanges, ...rules} = draft;
   const {default: speech, maxLength} = previewSettings(draft);
   const users = Object.fromEntries(Object.entries(draft.users).map(([name, {replacements, ...user}]) => [
-    name, replacements ? {...user, replacements: toReplacements(replacements, `「${name}」的自定义读音`)} : user,
+    name, replacements ? {...user, replacements: toReplacements(replacements, name)} : user,
   ]));
   return {
     ...rules, users, maxLength,
-    default: {...speech, dailyVoiceChangeLimit: required(draft.default.dailyVoiceChangeLimit, '每日换音次数')},
+    default: {...speech, dailyVoiceChangeLimit: required(draft.default.dailyVoiceChangeLimit, 'the daily voice change limit', '每日换音次数')},
     roomIds: draft.roomIds.split(/[,，\s]+/u).filter(Boolean).map(Number),
-    maxQueueSize: required(draft.maxQueueSize, '队列上限'),
-    maxAgeSeconds: required(draft.maxAgeSeconds, '等待时限'),
+    maxQueueSize: required(draft.maxQueueSize, 'the queue size', '队列上限'),
+    maxAgeSeconds: required(draft.maxAgeSeconds, 'the maximum wait time', '等待时限'),
   };
 }
 
@@ -146,6 +163,8 @@ export async function request<T>(path: string, method = 'GET', data?: unknown): 
     body: data === undefined ? undefined : JSON.stringify(data),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? `请求失败（${response.status}）`);
+  if (!response.ok) {
+    throw new UiError(result.error ?? `Request failed (HTTP ${response.status})`, result.errorZh ?? result.error ?? `请求失败（${response.status}）`);
+  }
   return result;
 }

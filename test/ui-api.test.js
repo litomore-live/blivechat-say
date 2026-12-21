@@ -45,7 +45,10 @@ test('validates and atomically saves UI changes for a running plugin without ove
   assert.equal(state.config.events.like, false);
   assert.equal(state.config.allowFishAudioVoiceCommands, false);
   state.config.default.voice = 'missing-voice';
-  assert.equal((await api('settings', 'PUT', state)).status, 400);
+  const unavailable = await api('settings', 'PUT', state);
+  assert.equal(unavailable.status, 400);
+  assert.match(unavailable.data.error, /Default voice “missing-voice” is unavailable/u);
+  assert.match(unavailable.data.errorZh, /默认音色「missing-voice」不可用/u);
   assert.equal((await api('settings')).data.revision, state.revision);
 
   state.config.default.voice = 'zh-voice';
@@ -65,6 +68,8 @@ test('validates and atomically saves UI changes for a running plugin without ove
   await writeFile(path, JSON.stringify(changed));
   const stale = await api('settings', 'PUT', saved.data);
   assert.equal(stale.status, 409);
+  assert.match(stale.data.error, /Reload before saving/u);
+  assert.match(stale.data.errorZh, /重新载入配置/u);
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), changed);
 });
 

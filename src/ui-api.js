@@ -8,10 +8,11 @@ import {isFishModelId, lookupFishModel} from './fish-audio.js';
 import {previewSpeech} from './speech.js';
 import {createVoiceCatalog} from './voice-selection.js';
 import {openVoiceState, readViewerVoiceState} from './voice-state.js';
+import {LocalizedError} from './localized-error.js';
 
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
+class HttpError extends LocalizedError {
+  constructor(status, english, chinese) {
+    super(english, chinese);
     this.status = status;
   }
 }
@@ -23,7 +24,7 @@ function json(response, status, data) {
 
 async function body(request) {
   if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-    throw new HttpError(415, '请求必须使用 JSON');
+    throw new HttpError(415, 'The request must use JSON.', '请求必须使用 JSON');
   }
   const maxBytes = 1024 * 1024;
   const chunks = [];
@@ -32,19 +33,23 @@ async function body(request) {
     size += chunk.length;
     if (size > maxBytes) {
       request.resume();
-      throw new HttpError(413, '配置超过 1 MiB');
+      throw new HttpError(413, 'Settings exceed 1 MiB.', '配置超过 1 MiB');
     }
     chunks.push(chunk);
   }
   const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, '请求必须是 JSON 对象');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new HttpError(400, 'The request must be a JSON object.', '请求必须是 JSON 对象');
+  }
   return value;
 }
 
 const revisionOf = contents => createHash('sha256').update(contents).digest('hex');
 
 function checkRevision(contents, revision) {
-  if (revisionOf(contents) !== revision) throw new HttpError(409, '配置文件已在别处修改。请重新载入配置后再保存。');
+  if (revisionOf(contents) !== revision) {
+    throw new HttpError(409, 'Settings changed elsewhere. Reload before saving.', '配置文件已在别处修改。请重新载入配置后再保存。');
+  }
 }
 
 async function saveConfig(path, config, revision, commit) {
@@ -70,11 +75,15 @@ async function saveConfig(path, config, revision, commit) {
 }
 
 function withViewerChanges(rules, changes) {
-  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new HttpError(400, '观众换音设置无效');
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
+    throw new HttpError(400, 'Invalid viewer voice changes.', '观众换音设置无效');
+  }
   const users = {...rules.users};
   for (const [name, change] of Object.entries(changes)) {
     const valid = value => value === null || (typeof value === 'string' && value.trim());
-    if (!name.trim() || !valid(change?.voice) || !valid(change?.previous)) throw new HttpError(400, '观众换音设置无效');
+    if (!name.trim() || !valid(change?.voice) || !valid(change?.previous)) {
+      throw new HttpError(400, 'Invalid viewer voice changes.', '观众换音设置无效');
+    }
     if (change.voice !== null) {
       Object.defineProperty(users, name, {value: {voice: change.voice}, enumerable: true});
     }
@@ -102,7 +111,7 @@ export function createUiApi(path, {platform = process.platform, list, configured
     const host = `127.0.0.1:${request.socket.localPort}`;
     const {origin} = request.headers;
     if (request.headers.host !== host || (origin !== undefined && origin !== `http://${host}`)) {
-      return json(response, 403, {error: '请从本地控制台访问此接口'});
+      return json(response, 403, {error: 'Use the local console to access this endpoint.', errorZh: '请从本地控制台访问此接口'});
     }
 
     try {
@@ -115,7 +124,7 @@ export function createUiApi(path, {platform = process.platform, list, configured
         }
         case 'GET /api/voices': {
           const source = url.searchParams.get('source') ?? 'native';
-          if (!['native', 'edge', 'fish'].includes(source)) throw new HttpError(400, '未知音色来源');
+          if (!['native', 'edge', 'fish'].includes(source)) throw new HttpError(400, 'Unknown voice source.', '未知音色来源');
           return json(response, 200, await list(source));
         }
         case 'GET /api/viewer-state': {
@@ -124,7 +133,7 @@ export function createUiApi(path, {platform = process.platform, list, configured
         }
         case 'GET /api/fish-model': {
           const id = url.searchParams.get('id');
-          if (!id || !isFishModelId(id)) throw new HttpError(400, '请输入 32 位十六进制 Model ID');
+          if (!id || !isFishModelId(id)) throw new HttpError(400, 'Enter a 32-digit hexadecimal Model ID.', '请输入 32 位十六进制 Model ID');
           return json(response, 200, {title: await lookupFish(id.toLowerCase())});
         }
         case 'PUT /api/settings': {
@@ -143,28 +152,32 @@ export function createUiApi(path, {platform = process.platform, list, configured
             if (!hasChanges) return saveRules();
             // Keep the revision check and file replacement inside the SQLite write transaction.
             if (!withState(state => state.saveViewerVoices(rules, voiceChanges, saveRules))) {
-              throw new HttpError(409, '观众已更换音色，请重新载入后再保存。');
+              throw new HttpError(409, 'A viewer changed voices. Reload before saving.', '观众已更换音色，请重新载入后再保存。');
             }
           });
           return json(response, 200, {...snapshot(rules, saved), viewerState: readViewerVoiceState(path, rules)});
         }
         case 'PUT /api/audio-settings': {
           const {fishAudioVoices, playbackGains, revision} = await body(request);
-          if (fishAudioVoices === undefined || playbackGains === undefined) throw new HttpError(400, '缺少音色库或播放音量设置');
+          if (fishAudioVoices === undefined || playbackGains === undefined) {
+            throw new HttpError(400, 'Missing voice library or playback volume settings.', '缺少音色库或播放音量设置');
+          }
           const config = validate({fishAudioVoices, default: {playbackGains}});
           const rules = validate(JSON.parse(await readFile(path, 'utf8')));
           const saved = withState(state => state.saveAudioSettings(rules, {
             fishAudioVoices: config.fishAudioVoices, playbackGains: config.default.playbackGains,
           }, revision));
-          if (!saved) throw new HttpError(409, '音色库或播放音量已在别处修改。请重新载入后再保存。');
+          if (!saved) {
+            throw new HttpError(409, 'The library or volume changed elsewhere. Reload before saving.', '音色库或播放音量已在别处修改。请重新载入后再保存。');
+          }
           return json(response, 200, saved);
         }
         case 'POST /api/preview': {
-          if (previewing) throw new HttpError(409, '正在试听，请等播放结束');
+          if (previewing) throw new HttpError(409, 'Wait for the current preview to finish.', '正在试听，请等播放结束');
           const {text, settings, author} = await body(request);
-          if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, '请输入试听文本');
+          if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, 'Enter some preview text.', '请输入试听文本');
           const config = validate(settings);
-          if (previewing) throw new HttpError(409, '正在试听，请等播放结束');
+          if (previewing) throw new HttpError(409, 'Wait for the current preview to finish.', '正在试听，请等播放结束');
           previewing = true;
           try {
             const catalog = createVoiceCatalog(await configured(config));
@@ -176,11 +189,13 @@ export function createUiApi(path, {platform = process.platform, list, configured
           return json(response, 200, {});
         }
         default:
-          return json(response, 404, {error: '找不到接口'});
+          return json(response, 404, {error: 'Endpoint not found.', errorZh: '找不到接口'});
       }
     } catch (error) {
       const status = error.status ?? (request.method === 'GET' ? 500 : 400);
-      return json(response, status, {error: error.message});
+      return json(response, status, error instanceof LocalizedError
+        ? {error: error.english, errorZh: error.message}
+        : {error: error.message});
     }
   };
 }

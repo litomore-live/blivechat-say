@@ -1,37 +1,42 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {AudioLines, Check, CircleAlert, FileText, Monitor, Radio, RotateCcw, Save, SlidersHorizontal, UsersRound} from 'lucide-react';
+import {AudioLines, Check, CircleAlert, FileText, Languages, Monitor, Radio, RotateCcw, Save, SlidersHorizontal, UsersRound} from 'lucide-react';
 import {EventsPanel, RulesPanel, VoicePanel} from './panels';
 import {ViewersPanel} from './viewers';
-import {audioSettings, request, toConfig, toDraft, withoutAudioSettings, type AudioSettings, type Draft, type Snapshot,
+import {audioSettings, errorText, request, toConfig, toDraft, withoutAudioSettings, type AudioSettings, type Draft, type Snapshot,
   type ViewerVoiceState, type Voice} from './settings';
+import {LocaleContext, messages, readLocale, setDocumentLocale} from './i18n';
 import './style.css';
 
 const pages = [
-  {id: 'viewers', label: '观众管理', icon: UsersRound},
-  {id: 'voice', label: '音色与试听', icon: AudioLines},
-  {id: 'events', label: '播报事件', icon: Radio},
-  {id: 'rules', label: '换音规则', icon: SlidersHorizontal},
+  {id: 'viewers', icon: UsersRound},
+  {id: 'voice', icon: AudioLines},
+  {id: 'events', icon: Radio},
+  {id: 'rules', icon: SlidersHorizontal},
 ] as const;
 
 function App() {
+  const [locale, setLocale] = useState(readLocale);
+  const t = messages[locale];
+  useEffect(() => setDocumentLocale(locale), [locale]);
+
   const [page, setPage] = useState<typeof pages[number]['id']>('viewers');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<Draft | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [error, setError] = useState<{action: 'loadFailed' | 'saveFailed'; cause: Error} | null>(null);
+  const [message, setMessage] = useState<'saved' | 'restart' | 'audioSaved' | ''>('');
   const [native, setNative] = useState<Voice[]>([]);
-  const [nativeError, setNativeError] = useState('');
+  const [nativeError, setNativeError] = useState<Error | null>(null);
   const [edge, setEdge] = useState<Voice[] | null>(null);
-  const [edgeError, setEdgeError] = useState('');
+  const [edgeError, setEdgeError] = useState<Error | null>(null);
   const [edgeLoading, setEdgeLoading] = useState(false);
   const [fish, setFish] = useState<Voice[]>([]);
-  const [fishError, setFishError] = useState('');
+  const [fishError, setFishError] = useState<Error | null>(null);
   const [viewerState, setViewerState] = useState<ViewerVoiceState | null>(null);
-  const [viewerError, setViewerError] = useState('');
+  const [viewerError, setViewerError] = useState(false);
   const rulesDirty = Boolean(draft && baseline && JSON.stringify(withoutAudioSettings(draft)) !== JSON.stringify(withoutAudioSettings(baseline)));
   const audioDirty = Boolean(draft && baseline && JSON.stringify(audioSettings(draft)) !== JSON.stringify(audioSettings(baseline)));
   const dirty = rulesDirty || audioDirty;
@@ -44,13 +49,13 @@ function App() {
   }
 
   async function loadSettings() {
-    setError('');
+    setError(null);
     setMessage('');
     setLoading(true);
     try {
       accept(await request<Snapshot>('settings'));
     } catch (error) {
-      setError(`读取配置失败：${(error as Error).message}`);
+      setError({action: 'loadFailed', cause: error as Error});
     } finally {
       setLoading(false);
     }
@@ -58,8 +63,8 @@ function App() {
 
   useEffect(() => {
     void loadSettings();
-    void request<Voice[]>('voices').then(setNative, error => setNativeError(error.message));
-    void request<Voice[]>('voices?source=fish').then(setFish, error => setFishError(error.message));
+    void request<Voice[]>('voices').then(setNative, setNativeError);
+    void request<Voice[]>('voices?source=fish').then(setFish, setFishError);
   }, []);
 
   useEffect(() => {
@@ -71,10 +76,10 @@ function App() {
         const state = await request<ViewerVoiceState>('viewer-state');
         if (!stopped) {
           setViewerState(previous => JSON.stringify(previous) === JSON.stringify(state) ? previous : state);
-          setViewerError('');
+          setViewerError(false);
         }
       } catch {
-        if (!stopped) setViewerError('观众音色暂时无法更新。');
+        if (!stopped) setViewerError(true);
       } finally {
         if (!stopped) timer = window.setTimeout(refresh, 3000);
       }
@@ -97,7 +102,7 @@ function App() {
   }, [dirty]);
 
   function reload() {
-    if (!dirty || window.confirm('重新载入会丢弃未保存的修改。继续吗？')) void loadSettings();
+    if (!dirty || window.confirm(t.confirmReload)) void loadSettings();
   }
 
   function change(update: Partial<Draft>) {
@@ -107,11 +112,11 @@ function App() {
 
   async function loadEdge() {
     setEdgeLoading(true);
-    setEdgeError('');
+    setEdgeError(null);
     try {
       setEdge(await request<Voice[]>('voices?source=edge'));
     } catch (error) {
-      setEdgeError(`Edge 音色加载失败：${(error as Error).message}`);
+      setEdgeError(error as Error);
     } finally {
       setEdgeLoading(false);
     }
@@ -125,7 +130,7 @@ function App() {
 
   async function save() {
     if (!draft || !snapshot || saving) return;
-    setError('');
+    setError(null);
     setMessage('');
     setSaving(true);
     try {
@@ -143,10 +148,9 @@ function App() {
         setDraft(current => current && {...current, fishAudioVoices: draft.fishAudioVoices,
           default: {...current.default, playbackGains: draft.default.playbackGains}});
       }
-      setMessage(saved.config.followWebFallback === snapshot.config.followWebFallback
-        ? '设置已保存，运行中的插件会自动加载。' : '设置已保存。关注事件网页版补充需要重启 blivechat 才会生效。');
+      setMessage(saved.config.followWebFallback === snapshot.config.followWebFallback ? 'saved' : 'restart');
     } catch (error) {
-      setError(`保存失败：${(error as Error).message}`);
+      setError({action: 'saveFailed', cause: error as Error});
     } finally {
       setSaving(false);
     }
@@ -154,7 +158,7 @@ function App() {
 
   async function saveAudio() {
     if (!draft || !snapshot || saving) return;
-    setError('');
+    setError(null);
     setMessage('');
     setSaving(true);
     try {
@@ -167,9 +171,9 @@ function App() {
       setSnapshot({...snapshot, config: update(snapshot.config), audioRevision: revision});
       setBaseline(current => current && update(current));
       setDraft(current => current && update(current));
-      setMessage('音色库与播放音量已保存。');
+      setMessage('audioSaved');
     } catch (error) {
-      setError(`保存失败：${(error as Error).message}`);
+      setError({action: 'saveFailed', cause: error as Error});
     } finally {
       setSaving(false);
     }
@@ -178,42 +182,50 @@ function App() {
   const savedFish = Object.entries(draft?.fishAudioVoices ?? {}).map(([id, name]) => ({
     name: `fish:${id}`, displayName: name || `Fish Audio · ${id}`,
   }));
-  const voices = {native, edge, fish: [...fish, ...savedFish], nativeError, edgeError, edgeLoading, fishError, loadEdge};
+  const voices = {native, edge, fish: [...fish, ...savedFish], edgeLoading, loadEdge,
+    nativeError: errorText(nativeError, locale), edgeError: errorText(edgeError, locale), fishError: errorText(fishError, locale)};
   const platform = snapshot?.platform === 'win32' ? 'Windows' : 'macOS';
-  const status = loading ? '正在载入' : saving ? '正在保存' : dirty ? '有未保存的修改' : snapshot ? '配置已载入' : '配置未载入';
+  const status = loading ? t.loading : saving ? t.saving : dirty ? t.dirty : snapshot ? t.loaded : t.notLoaded;
 
   return <div className={page === 'viewers' ? 'app-shell managing' : 'app-shell'}>
     <header className="toolbar">
       <div className="brand"><span className="brand-icon"><AudioLines size={25} /></span>
         <strong>blivechat-say</strong>
       </div>
-      <nav aria-label="设置页面">
+      <nav aria-label={t.pages}>
         {pages.map(item => <button type="button" key={item.id} aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}>
-          <item.icon size={19} /><span>{item.label}</span>
+          <item.icon size={19} /><span>{t[item.id]}</span>
         </button>)}
       </nav>
       <div className="toolbar-actions">
         <div className="sync-state" role="status" title={status}><span className={dirty ? 'status-dot dirty' : 'status-dot'} /><span>{status}</span></div>
-        <button type="button" className="button reload" title="重新载入配置" aria-label="重新载入配置" onClick={reload} disabled={loading || saving}><RotateCcw size={16} /></button>
-        <button type="button" className="button primary" disabled={!rulesDirty || saving || loading} onClick={save}><Save size={17} />保存设置</button>
+        <label className="language-picker" title={t.language}>
+          <Languages size={16} aria-hidden="true" />
+          <select aria-label={t.language} value={locale} onChange={event => setLocale(event.target.value === 'zh-CN' ? 'zh-CN' : 'en')}>
+            <option lang="en" value="en">English</option>
+            <option lang="zh-CN" value="zh-CN">简体中文</option>
+          </select>
+        </label>
+        <button type="button" className="button reload" title={t.reload} aria-label={t.reload} onClick={reload} disabled={loading || saving}><RotateCcw size={16} /></button>
+        <button type="button" className="button primary" disabled={!rulesDirty || saving || loading} onClick={save}><Save size={17} />{t.save}</button>
         {(page === 'voice' || audioDirty) && <button type="button" className="button primary" disabled={!audioDirty || saving || loading}
-          onClick={saveAudio}><Save size={17} />保存音色库与音量</button>}
+          onClick={saveAudio}><Save size={17} />{t.saveAudio}</button>}
       </div>
     </header>
     <main className="content">
-      <h1 className="sr-only">{pages.find(item => item.id === page)?.label}</h1>
-      {error && <div className="notice error" role="alert"><CircleAlert size={18} />{error}</div>}
-      {message && <div className="notice" role="status"><Check size={18} />{message}</div>}
-      {draft && snapshot && baseline && <fieldset className="panels" disabled={saving || loading} aria-label="设置选项">
+      <h1 className="sr-only">{t[page]}</h1>
+      {error && <div className="notice error" role="alert"><CircleAlert size={18} />{t[error.action]} · {errorText(error.cause, locale)}</div>}
+      {message && <div className="notice" role="status"><Check size={18} />{t[message]}</div>}
+      {draft && snapshot && baseline && <LocaleContext value={locale}><fieldset className="panels" disabled={saving || loading} aria-label={t.settings}>
         {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} />}
         {page === 'events' && <EventsPanel draft={draft} change={change} />}
         {page === 'rules' && <RulesPanel draft={draft} change={change} />}
         <div className="viewer-page" hidden={page !== 'viewers'}>
           <ViewersPanel draft={draft} change={change} voices={voices} baseline={baseline} platform={snapshot.platform}
-            viewerState={viewerState} viewerError={viewerError} />
+            viewerState={viewerState} viewerError={viewerError ? t.viewerError : ''} />
         </div>
-      </fieldset>}
-      {snapshot && <footer className="config-path"><Monitor size={14} /><span>{platform} 本机</span><FileText size={14} /><code title={snapshot.path}>{snapshot.path}</code></footer>}
+      </fieldset></LocaleContext>}
+      {snapshot && <footer className="config-path"><Monitor size={14} /><span>{t.local(platform)}</span><FileText size={14} /><code title={snapshot.path}>{snapshot.path}</code></footer>}
     </main>
   </div>;
 }

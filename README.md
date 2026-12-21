@@ -38,29 +38,31 @@ For Microsoft Edge voices, install the optional dependency in the sibling checko
 
 Set `FISH_AUDIO_S3_PRO_FREE_API_KEY` in the environment of the process that starts blivechat or the local settings UI. Run `npm run voices -- --fish` to see the built-in Fish Audio voice. Set `default.voice` or a viewer's `voice` to `fish:default`, or use `fish:<model-id>` with the Model ID copied from a Fish Audio voice. You can choose either option in the settings UI. After saving, run `npm start -- --test "你好，欢迎来到直播间！"` to hear the configured default. [Fish Audio Quick Start](https://docs.fish.audio/developer-guide/getting-started/quickstart)
 
-To reuse a Fish Audio voice, add its Model ID under **Fish Audio 音色库** in **音色与试听**. Choose **获取名称** to fill in its Fish Audio title, or enter a display name yourself. Saved voices appear in the default and viewer voice pickers. Existing assignments keep their Model IDs and appear as custom voices after removal from the library. [Fish Audio Get Model API](https://docs.fish.audio/api-reference/endpoint/model/get-model)
+To reuse a Fish Audio voice, add its Model ID under **Fish Audio voice library** in **Voices**. Choose **Get name** to fill in its Fish Audio title, or enter a display name yourself. Saved voices appear in the default and viewer voice pickers. Existing assignments keep their Model IDs and appear as custom voices after removal from the library. [Fish Audio Get Model API](https://docs.fish.audio/api-reference/endpoint/model/get-model)
 
 Text selected for Fish Audio synthesis is sent to Fish Audio under the free model's fair-use limits. Fish Audio uses the same selected voice across languages, and its rate is limited to 0.5–2×. The API key stays in the process environment. [Fish Audio TTS API reference](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech)
 
-On macOS, use **播放音量** in **音色与试听** to balance the playback levels of system voices, Edge TTS and Fish Audio. Each source accepts a multiplier from 0 to 2. Use 1 for the original level and 0 to mute the source. The preview uses your current edits.
+On macOS, use **Playback volume** in **Voices** to balance the playback levels of system voices, Edge TTS and Fish Audio. Each source accepts a multiplier from 0 to 2. Use 1 for the original level and 0 to mute the source. The preview uses your current edits.
 
-Choose **保存音色库与音量** to save the library and per-source playback multipliers in the SQLite database beside `config.json`. The first plugin startup after upgrading imports any existing `fishAudioVoices` and `default.playbackGains` values from JSON and backs up the file before removing the migrated fields.
+Choose **Save library & volume** to save the library and per-source playback multipliers in the SQLite database beside `config.json`. The first plugin startup after upgrading imports any existing `fishAudioVoices` and `default.playbackGains` values from JSON and backs up the file before removing the migrated fields.
 
 ### Open the local settings UI
 
-Run `npm run ui` and open `http://127.0.0.1:3210`. You can pick and preview a voice, toggle announcements, and edit readings or viewer rules before starting blivechat. The preview plays on the computer running the console and uses your current edits. Choose **加载 Edge 在线音色** (Load Edge voices) after setting up the optional Edge TTS environment.
+Run `npm run ui` and open `http://127.0.0.1:3210`. The console opens in English by default. Use the language menu in the toolbar to switch to Simplified Chinese. Your browser remembers the choice. Changing the interface language leaves voice selection and spoken announcements unchanged.
+
+You can pick and preview a voice, toggle announcements, and edit readings or viewer rules before starting blivechat. The preview plays on the computer running the console and uses your current edits. Choose **Load Edge voices** after setting up the optional Edge TTS environment.
 
 The console reads and saves the same configuration as the plugin. The plugin reloads saved settings while running. The web fallback for follows takes effect after restarting blivechat. If you use a custom config, start the console with the same `BLIVECHAT_SAY_CONFIG` or run `npm run ui -- --config /path/to/config.json`. Use `--port 3211` if the default port is occupied.
 
-**观众管理** combines individual rules, live voice choices and ignored names. Search by original display name, spoken name or voice. Use the arrow keys and Enter to select a result. The viewer’s current voice and daily usage update while the page is open.
+The **Viewers** page combines individual rules, live voice choices and ignored names. Search by original display name, spoken name or voice. Use the arrow keys and Enter to select a result. The viewer’s current voice and daily usage update while the page is open.
 
-Choose a voice under **个人音色** and click **保存设置**. With **锁定音色** off, the viewer can still use `/voice`. Changes you make in the console leave the viewer’s daily allowance untouched.
+Choose a voice under **Personal voice** and click **Save settings**. With **Lock voice** off, the viewer can still use `/voice`. Changes you make in the console leave the viewer’s daily allowance untouched.
 
-Turn on **锁定音色** to block both viewer and broadcaster voice commands. Turning it off keeps the selected voice. Choose **跟随默认音色** to clear the personal choice and use the room default. The lock leaves [language selection](#languages-and-voice-selection) unchanged.
+Turn on **Lock voice** to block both viewer and broadcaster voice commands. Turning it off keeps the selected voice. Choose **Use default voice** to clear the personal choice and use the room default. The lock leaves [language selection](#languages-and-voice-selection) unchanged.
 
-Choose **已忽略** to review ignored viewers. You can ignore all announcements or just arrivals in the viewer’s settings. To edit several viewers, switch between names, review **未保存** and choose **保存设置** once. Use **换音规则** for the room-wide daily limit and broadcaster controls.
+Choose **Ignored** to review ignored viewers. You can ignore all announcements or just arrivals in the viewer’s settings. To edit several viewers, switch between names, review **Unsaved** and choose **Save settings** once. Use **Voice rules** for the room-wide daily limit and broadcaster controls.
 
-To balance one viewer’s volume, select their original display name under **观众管理** and edit **个人音量倍率**. For example, enter `0.8` to lower their volume or `1.2` to raise it. Use **试听个人音量** to preview the edit with their selected voice, then choose **保存设置**. The multiplier follows the viewer when they change voices or providers.
+To balance one viewer’s volume, select their original display name under **Viewers** and edit **Volume multiplier**. For example, enter `0.8` to lower their volume or `1.2` to raise it. Use **Preview viewer volume** to preview the edit with their selected voice, then choose **Save settings**. The multiplier follows the viewer when they change voices or providers.
 
 On macOS, the plugin multiplies the viewer’s setting by the playback level of each voice source. For example, a Fish Audio level of `1.5` and a viewer multiplier of `0.8` give that viewer a final gain of `1.2`. On Windows, it multiplies the default volume (100 when unset) by the viewer’s setting and rounds to a whole number up to 100.
 
@@ -106,8 +108,8 @@ ln -s /path/to/blivechat-say /path/to/blivechat/data/plugins/blivechat-say
 ### Enable room forwarding
 
 1. Restart blivechat so it discovers the plugin.
-2. In the plugin manager, enable **原生语音播报** (Native Speech). The manual installation starts disabled. The macOS installer enables it during registration.
-3. In the room settings, turn on **通过服务器转发消息** (forward messages through the server), connect to the room and send a chat message.
+2. In the plugin manager, enable **Native Speech**. The manual installation starts disabled. The macOS installer enables it during registration.
+3. In the room settings, turn on **Relay messages through the server**, connect to the room and send a chat message.
 
 If the host cannot find `node`, locate it with `command -v node` on macOS or `where.exe node` on Windows. Set the `run` field in the registered `plugin.json` to use that absolute path. For example, a Homebrew installation might use this field:
 
@@ -117,7 +119,7 @@ If the host cannot find `node`, locate it with `command -v node` on macOS or `wh
 
 For a live connection, blivechat starts the plugin and supplies `BLC_PORT` and `BLC_TOKEN`. Use `--test` for standalone playback.
 
-If the plugin loses its connection after sleep, it clears pending speech and reconnects automatically. New messages are read once the connection is ready. If chat is visible but speech stays silent after all eight retries, disable **原生语音播报** in the plugin manager, wait at least three seconds, then enable it again.
+If the plugin loses its connection after sleep, it clears pending speech and reconnects automatically. New messages are read once the connection is ready. If chat is visible but speech stays silent after all eight retries, disable **Native Speech** in the plugin manager, wait at least three seconds, then enable it again.
 
 ## Configuration
 
@@ -179,7 +181,7 @@ When 小明 selects 彬彬, the plugin announces “小明换成了彬彬的声�
 
 The broadcaster in `ownerRoomId` can send `/voice @小明 Siri 2 粤语` to change 小明’s current voice, even if 小明 has used the full daily allowance. Put double quotes around names containing spaces, as in `/voice @"User Name" 彬彬`. Use the original display name. This command preserves the viewer’s used count and they can choose again with their remaining allowance. The plugin checks the room number and the SDK’s room-owner role.
 
-Enable **允许用 /voice 选择 Fish Audio** under **换音规则** to let viewers and the broadcaster select available Fish Audio voices in chat. Use `/voice fish:<model-id>` for a saved voice or `/voice fish:default` for the built-in Fish Audio voice.
+Enable **Allow Fish Audio with /voice** under **Voice rules** to let viewers and the broadcaster select available Fish Audio voices in chat. Use `/voice fish:<model-id>` for a saved voice or `/voice fish:default` for the built-in Fish Audio voice.
 
 The default allowance is three successful changes per day. For example, set `"dailyVoiceChangeLimit": 5` inside `users["小明"]` to give 小明 five changes. The allowance renews at midnight in the host’s time zone. Changing a viewer’s effective limit resets their used count immediately. A viewer with an explicit limit keeps their allowance when the default changes. Invalid IDs and repeat selections cost zero changes.
 
@@ -231,7 +233,7 @@ The plugin skips image emotes, chat generated by gifts, messages mirrored from o
 
 The queue checks `maxAgeSeconds` from the time the message arrived, including synthesis time. If an announcement expires or the queue drops it, its audio will never play. By default, when the same viewer’s messages play consecutively in the same room, only the first includes the viewer’s name. A change of speaker, room or intervening announcement causes the name to be read again.
 
-To skip the introduction on every chat message from 小明, open **观众管理**, select or add 小明, turn on **只读弹幕正文** and click **保存设置**. You can also set `"chatBodyOnly": true` in `users["小明"]`. When 小明 sends `你好`, you hear just “你好”. Super Chat and other announcements still include the viewer’s name.
+To skip the introduction on every chat message from 小明, open **Viewers**, select or add 小明, turn on **Read chat text only** and click **Save settings**. You can also set `"chatBodyOnly": true` in `users["小明"]`. When 小明 sends `你好`, you hear just “你好”. Super Chat and other announcements still include the viewer’s name.
 
 Consecutive identical chat messages from the same viewer in the same room are spoken once. The viewer can repeat the message after another announcement. Each gift is announced even when consecutive gifts sound identical. If playback fails, the plugin logs the error and continues with the next item.
 
@@ -264,7 +266,7 @@ Changes to room filters, ignored users and event switches apply to newly receive
 
 Unknown fields, invalid values, malformed JSON and unavailable voice names cause validation errors. At startup an error stops the plugin. During a reload the plugin keeps the entire last valid configuration. It also keeps that configuration if you delete the file and reloads when you recreate it. Run `npm run check` to validate settings and voice names.
 
-When upgrading an older installation to multilingual announcements, disable **原生语音播报** in the plugin manager, wait at least three seconds and enable it again. Subsequent configuration edits take effect on save, except for `followWebFallback`, which requires a host restart.
+When upgrading an older installation to multilingual announcements, disable **Native Speech** in the plugin manager, wait at least three seconds and enable it again. Subsequent configuration edits take effect on save, except for `followWebFallback`, which requires a host restart.
 
 ## Room entries, follows and likes
 

@@ -16,32 +16,32 @@ const names = rows => rows.map(row => row.name).sort();
 test('viewer list merges rules, live voices and both ignore lists by exact nickname', () => {
   const rows = viewerList(baseline, baseline, live, label);
   assert.deepEqual(names(rows), ['Alice', 'Bob', 'Carla', 'Dan', '小明']);
-  assert.deepEqual(names(filterViewers(rows, '已设置', '')), ['Alice', '小明']);
-  assert.deepEqual(names(filterViewers(rows, '已忽略', '')), ['Bob', 'Carla', '小明']);
-  assert.deepEqual(names(filterViewers(rows, '未保存', '')), []);
-  for (const query of ['明明', '婷婷', ' ting ']) assert.deepEqual(names(filterViewers(rows, '全部', query)), ['小明']);
-  assert.deepEqual(names(filterViewers(rows, '全部', 'aLiCe')), ['Alice']);
-  assert.deepEqual(names(filterViewers(rows, '全部', 'LIVE')), ['Dan']);
-  assert.deepEqual(names(filterViewers(rows, '已忽略', 'live')), []);
+  assert.deepEqual(names(filterViewers(rows, 'configured', '')), ['Alice', '小明']);
+  assert.deepEqual(names(filterViewers(rows, 'ignored', '')), ['Bob', 'Carla', '小明']);
+  assert.deepEqual(names(filterViewers(rows, 'unsaved', '')), []);
+  for (const query of ['明明', '婷婷', ' ting ']) assert.deepEqual(names(filterViewers(rows, 'all', query)), ['小明']);
+  assert.deepEqual(names(filterViewers(rows, 'all', 'aLiCe')), ['Alice']);
+  assert.deepEqual(names(filterViewers(rows, 'all', 'LIVE')), ['Dan']);
+  assert.deepEqual(names(filterViewers(rows, 'ignored', 'live')), []);
 });
 
 test('draft changes include ignore-only edits and pending removals until saved', () => {
   const draft = {...baseline, users: {小明: {}, Alice: {...baseline.users.Alice}, Dan: {voice: 'fixed'}},
     ignoredUsers: ['小明'], ignoredEnterUsers: ['Carla', 'Eve']};
   const rows = viewerList(draft, baseline, live, label);
-  assert.deepEqual(names(filterViewers(rows, '未保存', '')), ['Bob', 'Dan', 'Eve', '小明']);
-  assert.deepEqual(names(filterViewers(rows, '未保存', 'fixed')), ['Dan']);
-  assert.deepEqual(names(filterViewers(rows, '全部', 'other')), ['小明']);
+  assert.deepEqual(names(filterViewers(rows, 'unsaved', '')), ['Bob', 'Dan', 'Eve', '小明']);
+  assert.deepEqual(names(filterViewers(rows, 'unsaved', 'fixed')), ['Dan']);
+  assert.deepEqual(names(filterViewers(rows, 'all', 'other')), ['小明']);
   const saved = viewerList(draft, draft, live, label);
-  assert.deepEqual(names(filterViewers(saved, '未保存', '')), []);
+  assert.deepEqual(names(filterViewers(saved, 'unsaved', '')), []);
   assert.ok(!names(saved).includes('Bob'));
 });
 
 test('a removed rule can still be reviewed without live state, including reserved object names', () => {
   const draft = {...baseline, users: {}, ignoredUsers: ['__proto__', 'constructor']};
   const rows = viewerList(draft, baseline, null, label);
-  assert.deepEqual(names(filterViewers(rows, '已设置', '')), []);
-  assert.deepEqual(names(filterViewers(rows, '未保存', '')), ['Alice', 'Bob', '__proto__', 'constructor', '小明']);
+  assert.deepEqual(names(filterViewers(rows, 'configured', '')), []);
+  assert.deepEqual(names(filterViewers(rows, 'unsaved', '')), ['Alice', 'Bob', '__proto__', 'constructor', '小明']);
 });
 
 test('an unlocked draft follows the selected voice through polling, locking, unlocking and clearing', () => {
