@@ -9,7 +9,7 @@ import {setTimeout} from 'node:timers/promises';
 import {createUiApi} from '../src/ui-api.js';
 import {localDate, openVoiceState, voiceDatabasePath} from '../src/voice-state.js';
 import {createVoiceCatalog} from '../src/voice-selection.js';
-import {loadConfig} from '../src/config.js';
+import {loadConfig, speechOptions} from '../src/config.js';
 import {watchConfig} from '../src/watch-config.js';
 import {listVoices} from '../src/voice-service.js';
 import {fishVoice} from '../src/fish-audio.js';
@@ -165,4 +165,52 @@ test('reads committed viewer choices and daily usage without creating or saving 
   const persisted = JSON.parse(await readFile(path, 'utf8'));
   assert.deepEqual(persisted.users, {Alice: {spokenName: '艾莉丝'}});
   assert.deepEqual((await api('viewer-state')).data.Guest, viewers.Guest);
+});
+
+test('UI voice changes use live preferences, preserve usage and allow language fallback and later commands', async t => {
+  const input = {default: {voice: 'zh-voice'}, users: {Alice: {spokenName: '艾莉丝'}}};
+  const {path, api} = await setup(t, input);
+  const plugin = await watchConfig({path, getVoices: async () => voices, intervalMs: 15, log() {}});
+  t.after(() => plugin.close());
+  await plugin.setUserVoice('Alice', 'zh-voice');
+  const {data: settings} = await api('settings');
+  const save = (previous, voice) => api('settings', 'PUT', {...settings, voiceChanges: {Alice: {previous, voice}}});
+  const saved = await save('zh-voice', 'en-voice');
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data.viewerState.Alice, {voice: 'en-voice', usedToday: 1, limit: 3});
+  assert.equal(await readFile(path, 'utf8'), JSON.stringify(input));
+  for (let i = 0; i < 40 && plugin.config.users.Alice.voice !== 'en-voice'; i++) await setTimeout(15);
+  const selected = language => speechOptions(plugin.config, {author: 'Alice', catalog: plugin.catalog, language}).voice;
+  assert.equal(selected('en'), 'en-voice');
+  assert.equal(selected('zh'), 'zh-voice');
+  assert.equal(selected('fr'), 'zh-voice');
+  await plugin.setUserVoice('Alice', 'zh-voice');
+  assert.equal((await save('zh-voice', null)).status, 200);
+  assert.deepEqual((await api('viewer-state')).data.Alice, {voice: null, usedToday: 2, limit: 3});
+  await plugin.setUserVoice('Alice', 'en-voice');
+  assert.equal((await save('en-voice', 'zh-voice')).data.viewerState.Alice.usedToday, 3);
+});
+
+test('saves unlocks and live edits together, rejecting conflicting or invalid batches without partial changes', async t => {
+  const input = {users: {Alice: {voice: 'zh-voice', playbackGain: 0.8}}};
+  const {path, api} = await setup(t, input);
+  const {data: settings} = await api('settings');
+  const save = changes => api('settings', 'PUT', {...settings, voiceChanges: changes});
+  const alice = {previous: null, voice: 'en-voice'};
+  assert.equal((await save({Alice: alice})).status, 400);
+  delete settings.config.users.Alice.voice;
+  for (const invalid of [null, {}, {previous: null, voice: ''}, {previous: null, voice: 'missing'}]) {
+    assert.equal((await save({Alice: alice, Bob: invalid})).status, 400);
+  }
+  assert.equal((await save({Alice: alice, Bob: {previous: 'zh-voice', voice: 'en-voice'}})).status, 409);
+  assert.deepEqual((await api('viewer-state')).data, {});
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), input);
+  const saved = await save({Alice: alice, ['__proto__']: {previous: null, voice: 'zh-voice'}});
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await loadConfig(path)).users, {Alice: {playbackGain: 0.8}});
+  assert.equal(saved.data.viewerState.__proto__.voice, 'zh-voice');
+  const plugin = await watchConfig({path, getVoices: async () => voices, log() {}});
+  t.after(() => plugin.close());
+  assert.equal(plugin.config.users.Alice.voice, 'en-voice');
+  await plugin.setUserVoice('Alice', 'zh-voice');
 });

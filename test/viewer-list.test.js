@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {filterViewers, viewerList} from '../ui/src/viewer-list.ts';
+import {editViewerVoice, filterViewers, viewerList} from '../ui/src/viewer-list.ts';
 
 const baseline = {
+  voiceChanges: {},
   users: {小明: {voice: 'native:Ting', spokenName: '明明'}, Alice: {playbackGain: 0.5}},
   default: {voice: 'default'},
   ignoredUsers: ['小明', 'Bob'],
@@ -41,4 +42,37 @@ test('a removed rule can still be reviewed without live state, including reserve
   const rows = viewerList(draft, baseline, null, label);
   assert.deepEqual(names(filterViewers(rows, '已设置', '')), []);
   assert.deepEqual(names(filterViewers(rows, '未保存', '')), ['Alice', 'Bob', '__proto__', 'constructor', '小明']);
+});
+
+test('an unlocked draft follows the selected voice through polling, locking, unlocking and clearing', () => {
+  let draft = baseline;
+  const row = (state = live) => viewerList(draft, baseline, state, label).find(row => row.name === 'Dan');
+  function select(voice, locked) {
+    draft = {...draft, ...editViewerVoice(draft, row(), voice, locked)};
+  }
+  assert.equal(row().personalVoice, 'live');
+  select('new', false);
+  assert.equal(row().changed, true);
+  assert.equal(row({Dan: {voice: 'another'}}).voice, 'new');
+  assert.deepEqual(draft.voiceChanges, {Dan: {previous: 'live', voice: 'new'}});
+  assert.equal(draft.users.Dan, undefined);
+  select('new', true);
+  assert.deepEqual(draft.voiceChanges, {});
+  assert.equal(row().user.voice, 'new');
+  select('new', false);
+  assert.equal(row().user, undefined);
+  assert.equal(row().voice, 'new');
+  select('', false);
+  assert.equal(row().personalVoice, '');
+  assert.equal(row().voice, 'default');
+  assert.equal(draft.voiceChanges.Dan.voice, null);
+  select('live', false);
+  assert.equal(row().changed, false);
+});
+
+test('unlocking retains the saved voice even before plugin startup and preserves other rules', () => {
+  const row = viewerList(baseline, baseline, {}, label).find(row => row.name === '小明');
+  const update = editViewerVoice(baseline, row, row.personalVoice, false);
+  assert.deepEqual(update.users.小明, {spokenName: '明明'});
+  assert.deepEqual(update.voiceChanges.小明, {previous: null, voice: 'native:Ting'});
 });

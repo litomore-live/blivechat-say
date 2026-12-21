@@ -129,9 +129,10 @@ function App() {
     setMessage('');
     setSaving(true);
     try {
-      const saved = await request<Snapshot>('settings', 'PUT', {
-        config: withoutAudioSettings(toConfig(draft)), revision: snapshot.revision,
+      const {viewerState, ...saved} = await request<Snapshot & {viewerState: ViewerVoiceState}>('settings', 'PUT', {
+        config: withoutAudioSettings(toConfig(draft)), revision: snapshot.revision, voiceChanges: draft.voiceChanges,
       });
+      setViewerState(viewerState);
       if (audioDirty) {
         saved.audioRevision = snapshot.audioRevision;
         saved.config.fishAudioVoices = snapshot.config.fishAudioVoices;

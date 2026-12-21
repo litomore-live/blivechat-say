@@ -2,6 +2,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync, renameSync} from 'node:fs';
 import {readFile, realpath, rm, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, join} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import {configFileSettings, validateConfig, validateVoices} from './config.js';
 import {isFishModelId, lookupFishModel} from './fish-audio.js';
 import {previewSpeech} from './speech.js';
@@ -46,20 +47,39 @@ function checkRevision(contents, revision) {
   if (revisionOf(contents) !== revision) throw new HttpError(409, '配置文件已在别处修改。请重新载入配置后再保存。');
 }
 
-async function saveConfig(path, config, revision) {
+async function saveConfig(path, config, revision, commit) {
   const target = await realpath(path);
+  if (!config) {
+    commit(() => checkRevision(readFileSync(target), revision));
+    return revision;
+  }
   const {mode} = await stat(target);
   const temporary = join(dirname(target), `.${basename(target)}.${randomUUID()}.tmp`);
   const contents = `${JSON.stringify(config, null, 2)}\n`;
   try {
     await writeFile(temporary, contents, {flag: 'wx', mode: mode & 0o777});
     // Recheck after writing the temporary file, with no await between the check and rename.
-    checkRevision(readFileSync(target), revision);
-    renameSync(temporary, target);
+    commit(() => {
+      checkRevision(readFileSync(target), revision);
+      renameSync(temporary, target);
+    });
   } finally {
     await rm(temporary, {force: true});
   }
   return revisionOf(contents);
+}
+
+function withViewerChanges(rules, changes) {
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new HttpError(400, '观众换音设置无效');
+  const users = {...rules.users};
+  for (const [name, change] of Object.entries(changes)) {
+    const valid = value => value === null || (typeof value === 'string' && value.trim());
+    if (!name.trim() || !valid(change?.voice) || !valid(change?.previous)) throw new HttpError(400, '观众换音设置无效');
+    if (change.voice !== null) {
+      Object.defineProperty(users, name, {value: {voice: change.voice}, enumerable: true});
+    }
+  }
+  return {...rules, users};
 }
 
 export function createUiApi(path, {platform = process.platform, list, configured, play, lookupFish = lookupFishModel}) {
@@ -108,16 +128,25 @@ export function createUiApi(path, {platform = process.platform, list, configured
           return json(response, 200, {title: await lookupFish(id.toLowerCase())});
         }
         case 'PUT /api/settings': {
-          const {config: input, revision} = await body(request);
+          const {config: input, revision, voiceChanges = {}} = await body(request);
           const contents = await readFile(path, 'utf8');
           checkRevision(contents, revision);
           const stored = JSON.parse(contents);
           const config = validate(input);
           const fileSettings = configFileSettings(config, stored);
           const rules = validate(fileSettings);
-          const effective = withState(state => state.withAudioSettings(rules));
+          const effective = withViewerChanges(withState(state => state.withAudioSettings(rules)), voiceChanges);
           validateVoices(effective, createVoiceCatalog(await configured(effective)));
-          return json(response, 200, snapshot(rules, await saveConfig(path, fileSettings, revision)));
+          const hasChanges = Object.keys(voiceChanges).length > 0;
+          const onlyVoices = hasChanges && isDeepStrictEqual(rules, validate(stored));
+          const saved = await saveConfig(path, onlyVoices ? null : fileSettings, revision, saveRules => {
+            if (!hasChanges) return saveRules();
+            // Keep the revision check and file replacement inside the SQLite write transaction.
+            if (!withState(state => state.saveViewerVoices(rules, voiceChanges, saveRules))) {
+              throw new HttpError(409, '观众已更换音色，请重新载入后再保存。');
+            }
+          });
+          return json(response, 200, {...snapshot(rules, saved), viewerState: readViewerVoiceState(path, rules)});
         }
         case 'PUT /api/audio-settings': {
           const {fishAudioVoices, playbackGains, revision} = await body(request);

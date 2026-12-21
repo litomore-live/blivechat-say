@@ -54,6 +54,10 @@ The console reads and saves the same configuration as the plugin. The plugin rel
 
 **观众管理** combines individual rules, live voice choices and ignored names. Search by original display name, spoken name or voice. Use the arrow keys and Enter to select a result. The viewer’s current voice and daily usage update while the page is open.
 
+Choose a voice under **个人音色** and click **保存设置**. With **锁定音色** off, the viewer can still use `/voice`. Changes you make in the console leave the viewer’s daily allowance untouched.
+
+Turn on **锁定音色** to block both viewer and broadcaster voice commands. Turning it off keeps the selected voice. Choose **跟随默认音色** to clear the personal choice and use the room default. The lock leaves [language selection](#languages-and-voice-selection) unchanged.
+
 Choose **已忽略** to review ignored viewers. You can ignore all announcements or just arrivals in the viewer’s settings. To edit several viewers, switch between names, review **未保存** and choose **保存设置** once. Use **换音规则** for the room-wide daily limit and broadcaster controls.
 
 To balance one viewer’s volume, select their original display name under **观众管理** and edit **个人音量倍率**. For example, enter `0.8` to lower their volume or `1.2` to raise it. Use **试听个人音量** to preview the edit with their selected voice, then choose **保存设置**. The multiplier follows the viewer when they change voices or providers.

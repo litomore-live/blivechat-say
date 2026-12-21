@@ -67,6 +67,7 @@ type SpeechDraft = Omit<Speech, 'replacements' | 'dailyVoiceChangeLimit' | 'play
 export type Draft = Omit<Config, 'default' | 'users' | 'roomIds' | 'maxQueueSize' | 'maxAgeSeconds' | 'maxLength'> & {
   default: SpeechDraft;
   users: Record<string, ViewerDraft>;
+  voiceChanges: Record<string, {voice: string | null; previous: string | null}>;
   roomIds: string;
   maxQueueSize: number | null;
   maxAgeSeconds: number | null;
@@ -85,7 +86,7 @@ export function toDraft(config: Config): Draft {
   const users = Object.fromEntries(Object.entries(config.users).map(([name, {replacements, ...user}]) => [
     name, replacements ? {...user, replacements: rows(replacements)} : user,
   ]));
-  return {...config, default: {...config.default, replacements: rows(config.default.replacements)}, users, roomIds: config.roomIds.join(', ')};
+  return {...config, default: {...config.default, replacements: rows(config.default.replacements)}, users, voiceChanges: {}, roomIds: config.roomIds.join(', ')};
 }
 
 function toReplacements(rows: Replacement[], label: string) {
@@ -124,12 +125,13 @@ export function previewSettings(draft: Draft) {
 }
 
 export function toConfig(draft: Draft): Config {
+  const {voiceChanges, ...rules} = draft;
   const {default: speech, maxLength} = previewSettings(draft);
   const users = Object.fromEntries(Object.entries(draft.users).map(([name, {replacements, ...user}]) => [
     name, replacements ? {...user, replacements: toReplacements(replacements, `「${name}」的自定义读音`)} : user,
   ]));
   return {
-    ...draft, users, maxLength,
+    ...rules, users, maxLength,
     default: {...speech, dailyVoiceChangeLimit: required(draft.default.dailyVoiceChangeLimit, '每日换音次数')},
     roomIds: draft.roomIds.split(/[,，\s]+/u).filter(Boolean).map(Number),
     maxQueueSize: required(draft.maxQueueSize, '队列上限'),

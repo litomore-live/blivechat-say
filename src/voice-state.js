@@ -87,7 +87,7 @@ export function openVoiceState(configPath) {
     const all = db.prepare(selectViewers);
     const one = db.prepare('SELECT * FROM viewer_voices WHERE author = ?');
     const insert = db.prepare('INSERT INTO viewer_voices (author, voice, usage_date, used, daily_limit, inherited) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(author) DO NOTHING');
-    const setLock = db.prepare(`INSERT INTO viewer_voices (author, voice, usage_date, used, daily_limit, inherited)
+    const setVoice = db.prepare(`INSERT INTO viewer_voices (author, voice, usage_date, used, daily_limit, inherited)
       VALUES (?, ?, ?, 0, ?, ?) ON CONFLICT(author) DO UPDATE SET voice = excluded.voice
       WHERE viewer_voices.voice IS NOT excluded.voice`);
     const update = db.prepare('UPDATE viewer_voices SET voice = ?, usage_date = ?, used = ?, daily_limit = ?, inherited = ? WHERE author = ?');
@@ -207,12 +207,29 @@ export function openVoiceState(configPath) {
         for (const [author, viewer] of Object.entries(rules.users)) {
           if (viewer.voice === undefined) continue;
           const {limit, inherited} = quota(rules, author);
-          setLock.run(author, viewer.voice, date, limit, inherited);
+          setVoice.run(author, viewer.voice, date, limit, inherited);
         }
         for (const row of all.all()) {
           const {limit, inherited} = quota(rules, row.author);
           if (limit !== row.daily_limit || inherited !== row.inherited) reset.run(limit, inherited, row.author);
         }
+      });
+    }
+
+    function saveViewerVoices(rules, changes, saveRules) {
+      const date = localDate(new Date());
+      return transaction(() => {
+        for (const [author, {voice, previous}] of Object.entries(changes)) {
+          assertVoiceUnlocked(rules, author);
+          const current = one.get(author)?.voice ?? null;
+          if (current !== previous && current !== voice) return false;
+        }
+        for (const [author, {voice}] of Object.entries(changes)) {
+          const {limit, inherited} = quota(rules, author);
+          setVoice.run(author, voice, date, limit, inherited);
+        }
+        saveRules();
+        return true;
       });
     }
 
@@ -231,7 +248,7 @@ export function openVoiceState(configPath) {
       });
     }
 
-    return {migrate, migrateAudioSettings, audioSettings, saveAudioSettings, withAudioSettings, effectiveConfig, syncRules, changeVoice,
+    return {migrate, migrateAudioSettings, audioSettings, saveAudioSettings, withAudioSettings, effectiveConfig, syncRules, changeVoice, saveViewerVoices,
       version: () => version.get().data_version, close: () => db.close()};
   } catch (error) {
     db.close();

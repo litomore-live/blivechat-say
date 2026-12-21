@@ -3,7 +3,7 @@ import {ArrowLeft, Check, Headphones, LocateFixed, LockKeyhole, Plus, Search, Tr
 import {displayVoice, Field, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
 import {PreviewForm, type PanelProps} from './panels';
 import type {Draft, Snapshot, ViewerDraft, ViewerVoiceState} from './settings';
-import {filters, filterViewers, viewerList, type Filter, type Viewer} from './viewer-list';
+import {editViewerVoice, filters, filterViewers, viewerList, type Filter, type Viewer} from './viewer-list';
 
 type Props = PanelProps & {
   baseline: Draft;
@@ -152,7 +152,7 @@ const ViewerRow = memo(function ViewerRow({name, selected, changed, voice, locke
 });
 
 function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewerError, platform, locate}: Props & {row: Viewer; locate: () => void}) {
-  const {name, user, saved, live, ignoreAll, ignoreEnter} = row;
+  const {name, user, saved, live, personalVoice, ignoreAll, ignoreEnter} = row;
   const waiting = viewerError ? '暂不可用' : '读取中…';
   const current = saved?.voice || viewerState ? displayVoice(saved?.voice ?? live?.voice ?? baseline.default.voice, voices) : waiting;
   const limit = live?.limit ?? saved?.dailyVoiceChangeLimit ?? baseline.default.dailyVoiceChangeLimit;
@@ -163,8 +163,10 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
 
   function remove() {
     const users = {...draft.users};
+    const voiceChanges = {...draft.voiceChanges};
     delete users[name];
-    change({users});
+    delete voiceChanges[name];
+    change({users, voiceChanges});
   }
 
   function ignore(key: 'ignoredUsers' | 'ignoredEnterUsers', checked: boolean) {
@@ -189,7 +191,13 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
       <section>
         <h3>音色与音量</h3>
         <div className="field-grid">
-          <VoicePicker label="固定音色" empty="未锁定" value={user?.voice ?? ''} voices={voices} onChange={voice => update({voice: voice || undefined})} />
+          <div>
+            <VoicePicker label="个人音色" empty="跟随默认音色" value={personalVoice} voices={voices}
+              onChange={voice => change(editViewerVoice(draft, row, voice, Boolean(user?.voice && voice)))} />
+            <Switch label="锁定音色" checked={Boolean(user?.voice)} disabled={!personalVoice}
+              hint={user?.voice ? '观众和主播都无法用 /voice 换音。' : '观众可用 /voice 换音。在这里换音不扣次数。'}
+              onChange={locked => change(editViewerVoice(draft, row, personalVoice, locked))} />
+          </div>
           <div className="field">
             <label className="field-label" htmlFor="viewer-gain">个人音量倍率</label>
             <span className="viewer-gain">
