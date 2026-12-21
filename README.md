@@ -38,7 +38,9 @@ For Microsoft Edge voices, install the optional dependency in the sibling checko
 
 Set `FISH_AUDIO_S3_PRO_FREE_API_KEY` in the environment of the process that starts blivechat or the local settings UI. Run `npm run voices -- --fish` to see the built-in Fish Audio voice. Set `default.voice` or a viewer's `voice` to `fish:default`, or use `fish:<model-id>` with the Model ID copied from a Fish Audio voice. You can choose either option in the settings UI. After saving, run `npm start -- --test "你好，欢迎来到直播间！"` to hear the configured default. [Fish Audio Quick Start](https://docs.fish.audio/developer-guide/getting-started/quickstart)
 
-To reuse a Fish Audio voice, add its Model ID under **Fish Audio voice library** in **Voices**. Choose **Get name** to fill in its Fish Audio title, or enter a display name yourself. Saved voices appear in the default and viewer voice pickers. Existing assignments keep their Model IDs and appear as custom voices after removal from the library. [Fish Audio Get Model API](https://docs.fish.audio/api-reference/endpoint/model/get-model)
+Under **Voices** → **Fish Audio voice library**, edit **Preview text** and choose **Preview** beside any voice to compare them using the same words. You can also paste a Model ID and choose **Preview by ID** before adding it. Previews leave the default voice and viewer assignments unchanged.
+
+To reuse a voice, choose **Get name** to fill in its Fish Audio title or enter a display name yourself, then choose **Add voice**. Saved voices appear in the default and viewer voice pickers. Existing assignments keep their Model IDs and appear as custom voices after removal from the library. [Fish Audio Get Model API](https://docs.fish.audio/api-reference/endpoint/model/get-model)
 
 Text selected for Fish Audio synthesis is sent to Fish Audio under the free model's fair-use limits. Fish Audio uses the same selected voice across languages, and its rate is limited to 0.5–2×. The API key stays in the process environment. [Fish Audio TTS API reference](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech)
 

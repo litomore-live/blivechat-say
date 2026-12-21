@@ -131,12 +131,13 @@ export function withoutAudioSettings<T extends {fishAudioVoices: unknown; defaul
   return {...rules, default: speech};
 }
 
-export function previewSettings(draft: Draft) {
+export function previewSettings(draft: Draft, fishModelId?: string) {
   const {replacements, dailyVoiceChangeLimit, playbackGains, ...speech} = draft.default;
+  const voice = fishModelId ? `fish:${fishModelId}` : speech.voice;
   const maxLength = required(draft.maxLength, 'the maximum number of characters per announcement', '最大播报字数');
   const audio = audioSettings(draft);
   return {
-    default: {...speech, playbackGains: audio.playbackGains, replacements: toReplacements(replacements)},
+    default: {...speech, voice, playbackGains: audio.playbackGains, replacements: toReplacements(replacements)},
     maxLength, fishAudioVoices: audio.fishAudioVoices,
   };
 }

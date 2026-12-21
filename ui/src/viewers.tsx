@@ -2,7 +2,7 @@ import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState
 import {ArrowLeft, Check, Headphones, LocateFixed, LockKeyhole, Plus, Search, Trash2, UsersRound, VolumeX, X} from 'lucide-react';
 import {useMessages} from './i18n';
 import {displayVoice, Field, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
-import {PreviewForm, type PanelProps} from './panels';
+import {PreviewForm, usePreview, type PanelProps} from './panels';
 import type {Draft, Snapshot, ViewerDraft, ViewerVoiceState} from './settings';
 import {editViewerVoice, filters, filterViewers, viewerList, type Filter, type Viewer} from './viewer-list';
 
@@ -157,6 +157,7 @@ const ViewerRow = memo(function ViewerRow({name, selected, changed, voice, locke
 function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewerError, platform, locate}: Props & {row: Viewer; locate: () => void}) {
   const t = useMessages();
   const {name, user, saved, live, personalVoice, ignoreAll, ignoreEnter} = row;
+  const preview = usePreview(draft, {name, voice: row.voice, playbackGain: user?.playbackGain});
   const waiting = viewerError ? t.unavailable : t.loading;
   const current = saved?.voice || viewerState ? displayVoice(saved?.voice ?? live?.voice ?? baseline.default.voice, voices, t.systemVoice) : waiting;
   const limit = live?.limit ?? saved?.dailyVoiceChangeLimit ?? baseline.default.dailyVoiceChangeLimit;
@@ -220,7 +221,7 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
         {user?.playbackGain === 0 ? <p className="viewer-preview hint">{t.mutedHint}</p>
           : (user?.voice || viewerState) && <details className="viewer-preview">
             <summary className="text-button"><Headphones size={16} />{t.previewVolume}</summary>
-            <PreviewForm draft={draft} viewer={{name, voice: row.voice, playbackGain: user?.playbackGain}} />
+            <PreviewForm preview={preview} />
           </details>}
       </section>
       <section>

@@ -40,3 +40,25 @@ test('both languages cover the same controls and preserve viewer and voice data'
     return true;
   });
 });
+
+test('Fish Audio previews use the selected model without changing the default or any viewer', () => {
+  const id = '0123456789abcdef0123456789abcdef';
+  const config = validateConfig({
+    default: {voice: '婷婷', replacements: {'B站': '哔哩哔哩'}},
+    users: {Alice: {voice: 'fish:default', playbackGain: 0.5}},
+    fishAudioVoices: {[id]: 'Studio'},
+  });
+  const draft = toDraft(config);
+  draft.default.playbackGains.fish = 1.25;
+  const before = structuredClone(draft);
+  for (const model of [id, 'a'.repeat(32)]) {
+    const preview = validateConfig(previewSettings(draft, model));
+    assert.equal(preview.default.voice, `fish:${model}`);
+    assert.equal(preview.default.playbackGains.fish, 1.25);
+    assert.deepEqual(preview.default.replacements, config.default.replacements);
+    assert.deepEqual(preview.users, {});
+  }
+  assert.deepEqual(draft, before);
+  assert.equal(previewSettings(draft).default.voice, '婷婷');
+  assert.deepEqual(toConfig(draft).users, config.users);
+});
