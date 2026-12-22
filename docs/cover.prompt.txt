@@ -1,13 +1,21 @@
-Create an editable English-language SVG cover for the blivechat-say README. Use a 1120 × 534 viewBox and keep all text as SVG text. The cover should help a reader trace one Bilibili Live chat message from the viewer to the speaker.
+Create an editable English SVG cover for the blivechat-say README. Keep the 1120 × 534 viewBox. Match the LitoMore Live pixel art in the settings console, using docs/ui.prompt.txt and ui/src/pixels.tsx as references. Show how Alice’s Bilibili Live message becomes a spoken announcement. Make the example easy to follow at GitHub README width.
 
-Use a two-part layout inspired by a printed speaker cabinet. In the cream top band, set the small project name “blivechat-say” above the headline “From chat to speech.” and the subtitle “System voices, Edge TTS & Fish Audio for Bilibili Live”. Place a cropped speaker cone on the right over a diagonal vermilion panel. Draw the cone with eccentric rings and a halftone grille.
+Use a pale #fff8ff background with a faint lavender grid every 28 px. Give the artwork square pixels, stepped edges and flat colors. Use deep purple #28163e for text, outlines and hard offset shadows, hot pink #ff5bbd for accents, lavender for the plugin, mint #a0f6e5 for audio and yellow for small sparkles.
 
-Use a charcoal dotted background for the diagram below. Arrange three columns from left to right with lime connectors, monospaced section labels, and high-contrast sans-serif text.
+Reserve the upper half for the console masthead. On the left, place widely spaced “LITOMORE LIVE” lettering beside a short pink checkerboard. Below it, enlarge the lowercase blivechat-say wordmark with its pink offset shadow and an 8-degree forward slant.
 
-In “LIVE INPUT”, show Alice sending “Hello!” on Bilibili Live. Connect the chat bubble to the blivechat Plugin SDK 1.x host. Label the handoff “Local WebSocket” with “Bearer token · JSON events”.
+Make the radio speak. Draw “FROM CHAT TO SPEECH.” in one near-white speech bubble with a hint of lavender (#fbf9ff) directly below the wordmark. Use chunky, nine-unit-tall uppercase pixel letters in deep purple with open counters, clear word spacing and a square period. Give the bubble stepped corners, a dark outline, a white top highlight, a pale lavender lower edge (#e6dcf8) and a short hot pink offset shadow. Point its tail to the right at the radio and leave a small gap between the two.
 
-In “NODE.JS PLUGIN”, stack “Filter & format”, “Speech queue”, and “Voice selection”. Brief captions should explain language detection and phrasing, skipping repeats and expired messages, and matching user settings and language.
+On the 1280 × 640 social preview, keep the same lettering and bubble on one line. Tilt them three degrees counterclockwise and point the tail down toward the mint radio. Place “Voice playback for Bilibili Live” and a pink, purple and mint waveform beneath the bubble on the left. Leave room for a large portrait on the right.
 
-Under “SPEECH ENGINE”, connect voice selection to “Synthesize speech”. Branch into three equally prominent routes. Label the first “System voices” with “macOS (including Siri) or Windows”. Label the second “Edge TTS” with “Online synthesis by Microsoft”. Label the third “Fish Audio” with “S3 Pro Free · online synthesis”. Join the three routes at a shared playback destination with a speaker icon and the caption “Host plays ‘Alice says, Hello!’”.
+On the right, reuse the original transparent character from ui/src/assets/streamer.webp, sourced from characters/pixel-streamer/hero.webp in https://github.com/litomore-live/assets (CC0). Scale uniformly and let the speech engine window cover the lower body. Keep the face, purple hair, pink headphones and hair clips visible. Add the mint radio, heart speech bubble and yellow stars from the console.
 
-Use cream #f5f1df, vermilion #ec6543, charcoal #21241f, and pale lime #eafa9d. Keep labels clear at README width, leave the connectors unobstructed, and include a descriptive SVG title and accessible description covering all three synthesis routes.
+Draw three white windows across the bottom with 4 px dark outlines, small corner radii, hard shadows and colored title bars. Connect them left to right with pink pixel arrows. Use bold monospaced headings and simple sans-serif labels. Keep the implementation details in the README body.
+
+In the pink “BILIBILI LIVE” window, show the console’s pixel cat avatar beside Alice and her message “Hello!”. Below a dashed divider, label the handoff “blivechat Plugin SDK 1.x” and “Local WebSocket”.
+
+In the lavender “NODE.JS PLUGIN” window, stack “Filter & format”, “Speech queue” and “Voice selection” with pixel icons for a filter, a list and headphones.
+
+In the mint “SPEECH ENGINE” window, show three equally weighted alternatives. Pair “System voices” with “macOS / Windows”, “Edge TTS” with “Microsoft” and “Fish Audio” with “S3 Pro Free”. Finish with a shared deep purple playback strip, a pink speaker and the line “Host plays ‘Alice says, Hello!’”.
+
+Keep the SVG self-contained for display in an image tag. Inline the shapes from ui/src/assets/wordmark.svg, radio.svg, speech.svg and star.svg. Embed the unchanged WebP as a data URI at the end of the file. Use reusable SVG paths for the tagline with an accessible label. Keep the brand label and diagram copy as editable SVG text. Include an accessible title and description covering the message, three speech options and playback on the host.
