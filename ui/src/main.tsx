@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {AudioLines, Check, CircleAlert, FileText, Languages, Monitor, Radio, RotateCcw, Save, SlidersHorizontal, UsersRound} from 'lucide-react';
+import {Check, CircleAlert, FileText, Languages, Monitor, RotateCcw, Save} from 'lucide-react';
+import {Masthead, PixelIcon} from './pixels';
 import {EventsPanel, RulesPanel, VoicePanel} from './panels';
 import {ViewersPanel} from './viewers';
 import {audioSettings, errorText, request, toConfig, toDraft, withoutAudioSettings, type AudioSettings, type Draft, type Snapshot,
@@ -8,19 +9,14 @@ import {audioSettings, errorText, request, toConfig, toDraft, withoutAudioSettin
 import {LocaleContext, messages, readLocale, setDocumentLocale} from './i18n';
 import './style.css';
 
-const pages = [
-  {id: 'viewers', icon: UsersRound},
-  {id: 'voice', icon: AudioLines},
-  {id: 'events', icon: Radio},
-  {id: 'rules', icon: SlidersHorizontal},
-] as const;
+const pages = ['viewers', 'voice', 'events', 'rules'] as const;
 
 function App() {
   const [locale, setLocale] = useState(readLocale);
   const t = messages[locale];
   useEffect(() => setDocumentLocale(locale), [locale]);
 
-  const [page, setPage] = useState<typeof pages[number]['id']>('viewers');
+  const [page, setPage] = useState<typeof pages[number]>('viewers');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<Draft | null>(null);
@@ -188,13 +184,11 @@ function App() {
   const status = loading ? t.loading : saving ? t.saving : dirty ? t.dirty : snapshot ? t.loaded : t.notLoaded;
 
   return <div className={page === 'viewers' ? 'app-shell managing' : 'app-shell'}>
+    <Masthead />
     <header className="toolbar">
-      <div className="brand"><span className="brand-icon"><AudioLines size={25} /></span>
-        <strong>blivechat-say</strong>
-      </div>
       <nav aria-label={t.pages}>
-        {pages.map(item => <button type="button" key={item.id} aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}>
-          <item.icon size={19} /><span>{t[item.id]}</span>
+        {pages.map(item => <button type="button" key={item} aria-current={page === item ? 'page' : undefined} onClick={() => setPage(item)}>
+          <PixelIcon name={item} /><span>{t[item]}</span>
         </button>)}
       </nav>
       <div className="toolbar-actions">

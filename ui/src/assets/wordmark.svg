@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 127 15" shape-rendering="crispEdges">
+  <title>blivechat-say</title>
+  <defs>
+    <g id="letters" fill-rule="evenodd">
+      <path d="M0 0h3v4h1V3h4v1h1v6H8v1H0zM3 5v4h3V5z"/>
+      <path d="M11 0h3v11h-3zM16 0h3v2h-3zM16 3h3v8h-3z"/>
+      <path d="M21 3h3v5h3V3h3v5h-1v1h-1v1h-1v1h-3v-1h-1V9h-1V8h-1z"/>
+      <path d="M32 4h1V3h7v1h1v4h-6v1h5v2h-7v-1h-1zM35 5v1h3V5z"/>
+      <path d="M43 4h1V3h7v1h1v2h-3V5h-3v4h3V8h3v2h-1v1h-7v-1h-1z"/>
+      <path d="M54 0h3v4h1V3h4v1h1v7h-3V5h-3v6h-3z"/>
+      <path id="a" d="M66 3h7v1h1v7h-8v-1h-1V7h1V6h5V5h-5zM68 8v1h3V8z"/>
+      <path d="M78 1h3v2h3v2h-3v4h3v2h-5v-1h-1V5h-2V3h2zM86 5h7v3h-7z"/>
+      <path d="M95 4h1V3h8v2h-6v1h5v1h1v3h-1v1h-8V9h6V8h-5V7h-1z"/>
+      <use href="#a" x="41"/>
+      <path d="M117 3h3v6h3V3h3v10h-1v1h-8v-2h6v-1h-5v-1h-1z"/>
+    </g>
+  </defs>
+  <use href="#letters" x="1" y="1" fill="#ff5bbd"/>
+  <use href="#letters" fill="#28163e"/>
+</svg>

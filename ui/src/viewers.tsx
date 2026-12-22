@@ -1,5 +1,6 @@
 import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent} from 'react';
-import {ArrowLeft, Check, Headphones, LocateFixed, LockKeyhole, Plus, Search, Trash2, UsersRound, VolumeX, X} from 'lucide-react';
+import {ArrowLeft, Headphones, LocateFixed, LockKeyhole, Plus, Search, Trash2, VolumeX, X} from 'lucide-react';
+import {Avatar, PixelIcon} from './pixels';
 import {useMessages} from './i18n';
 import {displayVoice, Field, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
 import {PreviewForm, usePreview, type PanelProps} from './panels';
@@ -68,6 +69,11 @@ export function ViewersPanel(props: Props) {
     }
   }
 
+  function toggleAdd() {
+    setAdding(!adding);
+    input.current?.focus();
+  }
+
   function add() {
     if (!query.trim()) return;
     if (!exists) change({users: {...draft.users, [query]: {}}});
@@ -98,8 +104,8 @@ export function ViewersPanel(props: Props) {
     <section className="directory" aria-label={t.directory} onKeyDown={navigate}>
       <div className="directory-tools">
         <div className="directory-title">
-          <h2>{t.directory} <span aria-live="polite">{visible.length !== viewers.length && `${visible.length} / `}{t.viewerCount(viewers.length)}</span></h2>
-          <button type="button" className="text-button" onClick={() => {setAdding(!adding); input.current?.focus();}}>
+          <h2><PixelIcon name="viewers" />{t.directory} <span aria-live="polite">{visible.length !== viewers.length && `${visible.length} / `}{t.viewerCount(viewers.length)}</span></h2>
+          <button type="button" className="button button-small" onClick={toggleAdd}>
             {adding ? <><X size={16} />{t.cancel}</> : <><Plus size={16} />{t.add}</>}
           </button>
         </div>
@@ -132,7 +138,11 @@ export function ViewersPanel(props: Props) {
     <section className="viewer-editor" aria-label={t.viewerSettings}>
       <button type="button" ref={back} className="text-button viewer-back" onClick={() => setDetail(false)}><ArrowLeft size={16} />{t.back}</button>
       {active ? <ViewerEditor key={name} {...props} row={active} locate={locate} /> :
-        <div className="viewer-empty"><UsersRound size={34} />{t.emptyViewer}</div>}
+        <div className="viewer-empty">
+          <h2>{t.viewerSettings}</h2>
+          <p>{t.emptyViewer}</p>
+          {!adding && <button type="button" className="button primary" onClick={toggleAdd}><Plus size={16} />{t.add}</button>}
+        </div>}
     </section>
   </div>;
 }
@@ -143,7 +153,7 @@ const ViewerRow = memo(function ViewerRow({name, selected, changed, voice, locke
   const t = useMessages();
   return <li>
     <button type="button" aria-pressed={selected} onClick={() => choose(name)} title={`${name} · ${voice}`}>
-      <span className="row-mark">{selected && <Check size={16} />}</span>
+      <Avatar name={name} />
       <span className="row-name">{name}</span>
       {changed && <span className="status-dot dirty" aria-label={t.unsaved} role="img" />}
       <span className={muted ? 'row-voice muted' : 'row-voice'}>
@@ -161,6 +171,7 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
   const waiting = viewerError ? t.unavailable : t.loading;
   const current = saved?.voice || viewerState ? displayVoice(saved?.voice ?? live?.voice ?? baseline.default.voice, voices, t.systemVoice) : waiting;
   const limit = live?.limit ?? saved?.dailyVoiceChangeLimit ?? baseline.default.dailyVoiceChangeLimit;
+  const gain = user?.playbackGain ?? 1;
 
   function update(settings: Partial<ViewerDraft>) {
     change({users: {...draft.users, [name]: {...user, ...settings}}});
@@ -185,7 +196,7 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
 
   return <>
     <header className="viewer-heading">
-      <span className="viewer-avatar" aria-hidden="true">{Array.from(name)[0]}</span>
+      <Avatar name={name} />
       <div className="viewer-identity" aria-live="polite">
         <h2>{name}{row.changed && <small>{saved && !user ? t.pendingRemoval : t.unsaved}</small>}</h2>
         <div className="hint">{t.currentVoice(current, Boolean(saved?.voice))}
@@ -195,19 +206,15 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
     </header>
     <div className="viewer-fields">
       <section>
-        <h3>{t.voiceVolume}</h3>
+        <h3><PixelIcon name="voice" />{t.voiceVolume}</h3>
         <div className="field-grid">
-          <div>
-            <VoicePicker label={t.personalVoice} empty={t.useDefault} value={personalVoice} voices={voices}
-              onChange={voice => change(editViewerVoice(draft, row, voice, Boolean(user?.voice && voice)))} />
-            <Switch label={t.lock} checked={Boolean(user?.voice)} disabled={!personalVoice}
-              hint={user?.voice ? t.lockedHint : t.unlockedHint}
-              onChange={locked => change(editViewerVoice(draft, row, personalVoice, locked))} />
-          </div>
+          <VoicePicker label={t.personalVoice} empty={t.useDefault} value={personalVoice} voices={voices}
+            onChange={voice => change(editViewerVoice(draft, row, voice, Boolean(user?.voice && voice)))} />
           <div className="field">
             <label className="field-label" htmlFor="viewer-gain">{t.gain}</label>
             <span className="viewer-gain">
-              <input type="range" aria-label={t.adjustGain} min={0} max={2} step={0.05} value={user?.playbackGain ?? 1}
+              <input type="range" aria-label={t.adjustGain} min={0} max={2} step={0.05} value={gain}
+                style={{backgroundSize: `${gain * 50}% 100%`}}
                 onChange={event => update({playbackGain: event.target.valueAsNumber})} />
               <input type="number" id="viewer-gain" min={0} max={2} step="any" placeholder="1" value={user?.playbackGain ?? ''}
                 onChange={event => update({playbackGain: event.target.value === '' ? undefined : event.target.valueAsNumber})} />
@@ -218,6 +225,9 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
           <NumberField label={t.dailyLimit} value={user?.dailyVoiceChangeLimit ?? null} min={0}
             placeholder={t.inheritLimit(draft.default.dailyVoiceChangeLimit)} onChange={value => update({dailyVoiceChangeLimit: value ?? undefined})} />
         </div>
+        <Switch label={t.lock} checked={Boolean(user?.voice)} disabled={!personalVoice}
+          hint={user?.voice ? t.lockedHint : t.unlockedHint}
+          onChange={locked => change(editViewerVoice(draft, row, personalVoice, locked))} />
         {user?.playbackGain === 0 ? <p className="viewer-preview hint">{t.mutedHint}</p>
           : (user?.voice || viewerState) && <details className="viewer-preview">
             <summary className="text-button"><Headphones size={16} />{t.previewVolume}</summary>
@@ -225,7 +235,7 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
           </details>}
       </section>
       <section>
-        <h3>{t.preferences}</h3>
+        <h3><PixelIcon name="events" />{t.preferences}</h3>
         <Switch label={t.bodyOnly} hint={t.bodyOnlyHint}
           checked={user?.chatBodyOnly ?? false} onChange={chatBodyOnly => update({chatBodyOnly})} />
         <Switch label={t.ignoreArrivals} checked={ignoreEnter} disabled={ignoreAll} onChange={checked => ignore('ignoredEnterUsers', checked)} />
