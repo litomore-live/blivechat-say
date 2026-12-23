@@ -17,6 +17,11 @@
   "ownerRoomId": null,
   "allowFishAudioVoiceCommands": false,
   "followWebFallback": true,
+  "ui": {
+    "enabled": true,
+    "openBrowser": false,
+    "port": 3210
+  },
   "events": {
     "text": true,
     "enter": true,

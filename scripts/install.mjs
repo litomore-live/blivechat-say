@@ -3,6 +3,7 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {defaultConfigPath, initializeConfig} from '../src/config.js';
+import {ensureUiBuild} from './ui-build.mjs';
 
 try {
   if (process.platform !== 'darwin') throw new Error('此本机安装脚本用于 macOS；其他系统请按 README 安装');
@@ -52,6 +53,7 @@ try {
   if (values['dry-run']) {
     console.log(JSON.stringify({destination, manifest}, null, 2));
   } else {
+    await ensureUiBuild();
     const configPath = await initializeConfig({path: process.env.BLIVECHAT_SAY_CONFIG ? resolve(process.env.BLIVECHAT_SAY_CONFIG) : defaultConfigPath});
     await mkdir(destination, {recursive: true});
     await writeFile(join(destination, 'plugin.json'), `${JSON.stringify(manifest, null, 2)}\n`);

@@ -43,8 +43,18 @@ export function validateConfig(input, platform = process.platform) {
   for (const key of Object.keys(settings)) {
     if (!Object.hasOwn(defaults, key)) throw new LocalizedError(`Unknown setting “${key}”.`, `未知配置项：${key}`);
   }
-  for (const key of ['default', 'fishAudioVoices', 'users', 'templates', 'events']) {
+  for (const key of ['default', 'fishAudioVoices', 'users', 'templates', 'events', 'ui']) {
     if (input[key] !== undefined && !isObject(input[key])) throw new LocalizedError(`${key} must be an object.`, `${key} 必须是对象`);
+  }
+  const ui = {...defaults.ui, ...settings.ui};
+  for (const key of Object.keys(ui)) {
+    if (!Object.hasOwn(defaults.ui, key)) throw new LocalizedError(`Unknown UI setting “${key}”.`, `未知控制台配置项：${key}`);
+  }
+  for (const key of ['enabled', 'openBrowser']) {
+    if (typeof ui[key] !== 'boolean') throw new LocalizedError(`ui.${key} must be a boolean.`, `ui.${key} 必须是布尔值`);
+  }
+  if (!Number.isInteger(ui.port) || ui.port < 1 || ui.port > 65535) {
+    throw new LocalizedError('ui.port must be an integer from 1 to 65535.', 'ui.port 必须是 1 到 65535 的整数');
   }
   const events = {...defaults.events};
   for (const [key, template] of Object.entries(templates ?? {})) {
@@ -59,7 +69,7 @@ export function validateConfig(input, platform = process.platform) {
     }
     events[key] = enabled;
   }
-  const config = {...defaults, ...settings, default: {...defaults.default, ...settings.default}, users: {...settings.users}, events};
+  const config = {...defaults, ...settings, default: {...defaults.default, ...settings.default}, users: {...settings.users}, events, ui};
   const fishAudioVoices = {};
   for (const [id, name] of Object.entries(settings.fishAudioVoices ?? defaults.fishAudioVoices)) {
     if (!isFishModelId(id) || typeof name !== 'string') {

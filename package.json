@@ -9,6 +9,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "prepare": "npm run ui:build",
     "start": "node src/index.js",
     "voices": "node src/index.js --voices",
     "install:plugin": "node scripts/install.mjs",

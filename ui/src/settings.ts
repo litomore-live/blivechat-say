@@ -48,6 +48,7 @@ type Config = {
   ownerRoomId: number | null;
   allowFishAudioVoiceCommands: boolean;
   followWebFallback: boolean;
+  ui: {enabled: boolean; openBrowser: boolean; port: number};
   maxQueueSize: number;
   maxAgeSeconds: number;
   maxLength: number;

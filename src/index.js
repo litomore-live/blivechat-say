@@ -9,6 +9,7 @@ import {maintainPluginConnection} from './client.js';
 import {configuredVoices, listVoices, resolveVoice} from './voice-service.js';
 import {planAnnouncement, previewSpeech} from './speech.js';
 import {cancelPlayback} from './playback.js';
+import {startPluginUi} from './ui-server.js';
 
 const {say, saySegments, killRunningSay} = voices;
 const stopSpeech = () => Promise.all([cancelPlayback(), killRunningSay()]);
@@ -75,11 +76,13 @@ async function main() {
     return sessionQueue;
   }
   let client;
+  let ui;
   try {
     client = maintainPluginConnection({
       port: process.env.BLC_PORT, token: process.env.BLC_TOKEN, getConfig: () => settings.config, configPath: path, createQueue,
       resolveVoice: input => resolveVoice(input, settings.catalog), setUserVoice: settings.setUserVoice,
       onStop: error => {
+        ui?.close();
         settings.close();
         if (error) console.error(error.message);
         else console.log('blivechat 已断开，插件退出');
@@ -90,8 +93,12 @@ async function main() {
     settings.close();
     throw error;
   }
-  process.once('SIGINT', () => { void client.stop(); });
-  process.once('SIGTERM', () => { void client.stop(); });
+  // Keep the handlers registered during shutdown. Otherwise signal-exit can
+  // re-send the signal while native voice enumeration is still running.
+  process.on('SIGINT', () => { void client.stop(); });
+  process.on('SIGTERM', () => { void client.stop(); });
+  // The console belongs to the plugin process and survives WebSocket retries.
+  ui = await startPluginUi(path, settings.config.ui);
 }
 
 main().catch(error => {

@@ -50,11 +50,15 @@ Choose **Save library & volume** to save the library and per-source playback mul
 
 ### Open the local settings UI
 
-Run `npm run ui` and open `http://127.0.0.1:3210`. The console opens in English by default. Use the language menu in the toolbar to switch to Simplified Chinese. Your browser remembers the choice. Changing the interface language leaves voice selection and spoken announcements unchanged.
+When blivechat starts the plugin, open [the local console](http://127.0.0.1:3210) in your browser or add the address as a custom browser dock in OBS. The console listens only on `127.0.0.1`, stays available while the plugin reconnects and closes when the plugin exits. Set `ui.openBrowser` to `true` in `config.json` to open a browser tab on startup.
+
+The console opens in English by default. Use the language menu in the toolbar to switch to Simplified Chinese. Your browser remembers the choice. Changing the interface language leaves voice selection and spoken announcements unchanged.
 
 You can pick and preview a voice, toggle announcements, and edit readings or viewer rules before starting blivechat. The preview plays on the computer running the console and uses your current edits. Choose **Load Edge voices** after setting up the optional Edge TTS environment.
 
-The console reads and saves the same configuration as the plugin. The plugin reloads saved settings while running. The web fallback for follows takes effect after restarting blivechat. If you use a custom config, start the console with the same `BLIVECHAT_SAY_CONFIG` or run `npm run ui -- --config /path/to/config.json`. Use `--port 3211` if the default port is occupied.
+The built-in console uses the plugin's configuration file. To edit settings while the plugin is off, run `npm run ui`. This also works with `ui.enabled` set to `false`. For a custom configuration, set `BLIVECHAT_SAY_CONFIG` or run `npm run ui -- --config /path/to/config.json`. Add `--port 3211` to override the configured port for this session.
+
+`npm ci` builds the console in `ui/dist`. If you update the frontend in an existing checkout, run `npm run ui:build` and restart the plugin. If the files are missing or the port is busy, the plugin logs a warning and keeps reading chat.
 
 The **Viewers** page combines individual rules, live voice choices and ignored names. Search by original display name, spoken name or voice. Use the arrow keys and Enter to select a result. The viewer’s current voice and daily usage update while the page is open.
 
@@ -98,6 +102,7 @@ blivechat/data/plugins/
     ├── package-lock.json
     ├── config.example.json
     ├── src/
+    ├── ui/dist/
     └── node_modules/
 ```
 
@@ -169,6 +174,9 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `ownerRoomId` | `null` | Room number where the broadcaster can change another viewer’s voice. Set this separately from the room filter to enable broadcaster commands. |
 | `allowFishAudioVoiceCommands` | `false` | Allows viewers and the broadcaster to select Fish Audio voices with `/voice`. |
 | `followWebFallback` | `true` | Open an extra web connection for follows in rooms connected by identity code. Restart the host after changing this setting. |
+| `ui.enabled` | `true` | Start the local settings console with the plugin. |
+| `ui.openBrowser` | `false` | Open the console in the default browser once the plugin starts listening. |
+| `ui.port` | `3210` | Local console port, from 1 to 65535. |
 | `events` | See below | A boolean switch for each event type. |
 
 Chat (`text`), room entries (`enter`), follows (`follow`), likes (`like`) and paid highlighted messages (`superChat`) are enabled by default. Paid gifts (`paidGift`), free gifts (`freeGift`) and fleet memberships (`member`) are disabled by default. Entries, follows and likes require the [optional event bridge](#room-entries-follows-and-likes).
@@ -268,7 +276,7 @@ Changes to room filters, ignored users and event switches apply to newly receive
 
 Unknown fields, invalid values, malformed JSON and unavailable voice names cause validation errors. At startup an error stops the plugin. During a reload the plugin keeps the entire last valid configuration. It also keeps that configuration if you delete the file and reloads when you recreate it. Run `npm run check` to validate settings and voice names.
 
-When upgrading an older installation to multilingual announcements, disable **Native Speech** in the plugin manager, wait at least three seconds and enable it again. Subsequent configuration edits take effect on save, except for `followWebFallback`, which requires a host restart.
+When upgrading an older installation to multilingual announcements, disable **Native Speech** in the plugin manager, wait at least three seconds and enable it again. Repeat these steps to apply changes to `ui`. Changes to `followWebFallback` require a host restart. Other configuration edits take effect on save.
 
 ## Room entries, follows and likes
 
