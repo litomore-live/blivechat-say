@@ -1,6 +1,8 @@
-"""Add a follow-only web connection for rooms using the legacy identity-code feed."""
+"""Add a web connection for follows and shares in rooms using the legacy identity-code feed."""
 import functools
 import logging
+
+from follow_events import WEB_FALLBACK_EVENTS
 
 logger = logging.getLogger('blivechat-say.follow')
 
@@ -27,8 +29,9 @@ def install(chat, forward, diagnostics=None):
                     diagnostics.listener(self.owner.room_id, 'connected')
             if name == 'INTERACT_WORD_V2':
                 message = chat.dm_web_models.InteractWordV2Message.from_command(command['data'])
-                if message.msg_type == 2:
-                    forward(self.owner, message.username, message.uid, message.timestamp)
+                event = WEB_FALLBACK_EVENTS.get(message.msg_type)
+                if event:
+                    forward(self.owner, message.username, message.uid, message.timestamp, event=event)
 
         def on_client_stopped(self, client, exception):
             state = f'failed:{type(exception).__name__}' if exception else 'stopped'

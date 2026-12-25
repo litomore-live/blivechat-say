@@ -11,7 +11,7 @@ class Diagnostics:
         self.path = Path(path)
         self.data = {'version': 2, 'pid': os.getpid(), 'startedAt': time.time(),
                      'commands': {}, 'webListeners': {}, 'forwardedFollows': 0, 'forwardedEnters': 0,
-                     'forwardedLikes': 0}
+                     'forwardedLikes': 0, 'forwardedShares': 0}
         self.last_write = 0
         self.save(force=True)
 
@@ -42,6 +42,7 @@ class Diagnostics:
         self.save(force=True)
 
     def forwarded(self, event='follow'):
-        key = {'follow': 'forwardedFollows', 'enter': 'forwardedEnters', 'like': 'forwardedLikes'}[event]
+        key = {'follow': 'forwardedFollows', 'enter': 'forwardedEnters',
+               'like': 'forwardedLikes', 'share': 'forwardedShares'}[event]
         self.data[key] += 1
         self.save(force=True)

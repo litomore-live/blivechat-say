@@ -1,4 +1,4 @@
-"""Start blivechat with follow, room-entry and like forwarding loaded."""
+"""Start blivechat with room entry, follow, like and share forwarding loaded."""
 import argparse
 import json
 import os
@@ -49,7 +49,7 @@ def main():
     if settings.get('followWebFallback', True):
         install_web_follow(chat, forward, diagnostics)
     sys.argv = [str(entry), *host_args]
-    print('已加载进场、关注和点赞事件转发；身份码进场和点赞使用原连接，关注可使用额外网页版连接', flush=True)
+    print('已加载进场、关注、点赞和分享事件转发。身份码房间可通过网页版补充连接接收关注和分享事件。', flush=True)
     runpy.run_path(str(entry), run_name='__main__')
 
 

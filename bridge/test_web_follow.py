@@ -62,7 +62,7 @@ class WebFollowTest(unittest.IsolatedAsyncioTestCase):
                 from_command=lambda data: types.SimpleNamespace(**data))),
             _get_reconnect_interval=lambda *args: 1,
         )
-        install(self.chat, lambda *args: self.forwarded.append(args), self.status)
+        install(self.chat, lambda *args, event: self.forwarded.append((event, *args)), self.status)
 
     async def test_companion_lifecycle_and_no_duplicate_subscription(self):
         owner = self.chat.OpenLiveClient()
@@ -77,7 +77,7 @@ class WebFollowTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(companion.closed)
         self.assertTrue(owner.closed)
 
-    async def test_only_follow_is_forwarded_with_original_owner_context(self):
+    async def test_only_follows_and_shares_are_forwarded_with_original_owner_context(self):
         owner = self.chat.OpenLiveClient()
         await owner.init_room()
         companion = self.instances[0]
@@ -88,7 +88,7 @@ class WebFollowTest(unittest.IsolatedAsyncioTestCase):
             companion.handler.handle(companion, {'cmd': 'INTERACT_WORD_V2', 'data': {
                 'msg_type': msg_type, 'username': '小明', 'uid': 1, 'timestamp': 1234,
             }})
-        self.assertEqual(self.forwarded, [(owner, '小明', 1, 1234)])
+        self.assertEqual(self.forwarded, [('follow', owner, '小明', 1, 1234), ('share', owner, '小明', 1, 1234)])
         companion.handler.handle(companion, {'cmd': '_HEARTBEAT'})
         self.assertIn((123, 'connected'), self.status.states)
         companion.handler.on_client_stopped(companion, ValueError('test'))

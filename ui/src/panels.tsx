@@ -196,7 +196,7 @@ export function VoicePanel({draft, change, platform, voices}: PanelProps & {plat
   </div>;
 }
 
-const events: EventKey[] = ['text', 'enter', 'follow', 'like', 'superChat', 'paidGift', 'freeGift', 'member'];
+const events: EventKey[] = ['text', 'enter', 'follow', 'like', 'share', 'superChat', 'paidGift', 'freeGift', 'member'];
 
 export function EventsPanel({draft, change}: PanelProps) {
   const t = useMessages();

@@ -13,7 +13,7 @@ export function errorText(error: Error | null, locale: Locale) {
   return locale === 'zh-CN' && error instanceof UiError ? error.chinese : error?.message ?? '';
 }
 
-export type EventKey = 'text' | 'enter' | 'follow' | 'like' | 'superChat' | 'paidGift' | 'freeGift' | 'member';
+export type EventKey = 'text' | 'enter' | 'follow' | 'like' | 'share' | 'superChat' | 'paidGift' | 'freeGift' | 'member';
 
 type Viewer = {
   voice?: string;

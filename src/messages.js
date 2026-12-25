@@ -3,7 +3,7 @@ import {announcementLanguage, detectLanguage, hasLocalizedAnnouncement} from './
 
 // Wire format follows blcsdk/blcsdk/models.py, not the frontend chat protocol.
 export const Command = Object.freeze({HEARTBEAT: 0, INIT: 1, ADMIN: 5, TEXT: 50, GIFT: 51, MEMBER: 52, SUPER_CHAT: 53,
-  FOLLOW: 'BLIVECHAT_SAY_FOLLOW', ENTER: 'BLIVECHAT_SAY_ENTER', LIKE: 'BLIVECHAT_SAY_LIKE'});
+  FOLLOW: 'BLIVECHAT_SAY_FOLLOW', ENTER: 'BLIVECHAT_SAY_ENTER', LIKE: 'BLIVECHAT_SAY_LIKE', SHARE: 'BLIVECHAT_SAY_SHARE'});
 
 export function cleanText(text, maxLength) {
   // Prevent incoming macOS speech directives from changing voice/rate or pausing the queue.
@@ -25,30 +25,36 @@ const announcements = {
   zh: {
     text: '{author}说，{content}', superChat: '{author}发送了{price}元的醒目留言，{content}',
     enter: '{author}进入了直播间', follow: '{author}关注了直播间', like: '{author}点赞了直播间',
+    share: '{author}分享了直播间',
     gift: '{author}赠送了{num}个{gift}', member: '{author}开通了{guard}',
     ranks: ['大航海', '总督', '提督', '舰长'],
   },
   en: {
     text: '{author} says, {content}', superChat: '{author} sent a {price} yuan Super Chat. {content}',
     follow: '{author} followed the channel', like: '{author} liked the stream',
+    share: '{author} shared the stream',
     gift: '{author} sent {gift} times {num}', member: '{author} joined as {guard}',
     ranks: ['a fleet member', 'a governor', 'an admiral', 'a captain'],
   },
   ja: {
     text: '{author}さんが言いました。{content}', superChat: '{author}さんから{price}人民元のスーパーチャットです。{content}',
     enter: '{author}さんが入室しました', follow: '{author}さんがフォローしました', like: '{author}さんがいいねしました',
+    share: '{author}さんが配信をシェアしました',
     gift: '{author}さんが{gift}を{num}個贈りました', member: '{author}さんが{guard}になりました',
     ranks: ['艦隊メンバー', '総督', '提督', '艦長'],
   },
   ko: {
     text: '{author} 님의 메시지. {content}', superChat: '{author} 님이 {price}위안의 슈퍼챗을 보냈습니다. {content}',
     enter: '{author} 님이 입장했습니다', follow: '{author} 님이 채널을 팔로우했습니다', like: '{author} 님이 좋아요를 눌렀습니다',
+    share: '{author} 님이 방송을 공유했습니다',
     gift: '{author} 님이 {gift} 선물 {num}개를 보냈습니다', member: '{author} 님이 {guard} 등급에 가입했습니다',
     ranks: ['함대원', '총독', '제독', '함장'],
   },
 };
 
-const socialEvents = new Map([[Command.FOLLOW, 'follow'], [Command.ENTER, 'enter'], [Command.LIKE, 'like']]);
+const socialEvents = new Map([
+  [Command.FOLLOW, 'follow'], [Command.ENTER, 'enter'], [Command.LIKE, 'like'], [Command.SHARE, 'share'],
+]);
 
 function biliIdReading(author) {
   const match = /^(?:bili_(\d+)|(\d+)_bili)$/u.exec(author);

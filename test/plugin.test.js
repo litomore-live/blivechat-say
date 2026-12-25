@@ -369,25 +369,39 @@ test('normalizes speech and validates platform-specific options and event switch
 });
 
 for (const [cmd, template, text] of [[Command.FOLLOW, 'follow', '小明关注了直播间'], [Command.ENTER, 'enter', '小明进入了直播间'],
-  [Command.LIKE, 'like', '小明点赞了直播间']]) {
+  [Command.LIKE, 'like', '小明点赞了直播间'], [Command.SHARE, 'share', '小明分享了直播间']]) {
   test(`announces ${template} events and honors event, room and plugin filters`, () => {
     const event = {cmd, data: {authorName: '小明'}, extra: {roomId: 123}};
-    assert.equal(formattedText(event, validateConfig({})), text);
+    const events = {[template]: true};
+    const enabled = validateConfig({events});
+    assert.equal(formattedText(event, validateConfig({})), cmd === Command.SHARE ? null : text);
+    assert.equal(formattedText(event, enabled), text);
     assert.equal(formattedText(event, validateConfig({events: {[template]: false}})), null);
-    assert.equal(formattedText(event, validateConfig({roomIds: [456]})), null);
-    assert.equal(formattedText({...event, extra: {isFromPlugin: true}}, validateConfig({})), null);
+    assert.equal(formattedText(event, validateConfig({events, roomIds: [456]})), null);
+    assert.equal(formattedText({...event, extra: {isFromPlugin: true}}, enabled), null);
     for (const authorName of ['', '  ', null, 1]) {
-      assert.equal(formattedText({...event, data: {authorName}}, validateConfig({})), null);
+      assert.equal(formattedText({...event, data: {authorName}}, enabled), null);
     }
   });
 }
 
+test('localizes share announcements using the viewer name', () => {
+  const config = validateConfig({events: {share: true}});
+  for (const [authorName, text] of [
+    ['Alice', 'Alice shared the stream'],
+    ['さくら', 'さくらさんが配信をシェアしました'],
+    ['민수', '민수 님이 방송을 공유했습니다'],
+  ]) {
+    assert.equal(formattedText({cmd: Command.SHARE, data: {authorName}}, config), text);
+  }
+});
+
 test('skips every announcement from exact names in ignoredUsers', () => {
-  const config = validateConfig({ignoredUsers: ['小明', '小红'], events: {paidGift: true, freeGift: true, member: true}});
+  const config = validateConfig({ignoredUsers: ['小明', '小红'], events: {share: true, paidGift: true, freeGift: true, member: true}});
   const authorName = '小红';
   for (const message of [
     danmaku(),
-    ...[Command.ENTER, Command.FOLLOW, Command.LIKE].map(cmd => ({cmd, data: {authorName}})),
+    ...[Command.ENTER, Command.FOLLOW, Command.LIKE, Command.SHARE].map(cmd => ({cmd, data: {authorName}})),
     {cmd: Command.SUPER_CHAT, data: {authorName, content: '你好', price: 30}},
     {cmd: Command.GIFT, data: {authorName, giftName: '礼物', totalCoin: 1000}},
     {cmd: Command.GIFT, data: {authorName, giftName: '礼物', totalCoin: 0}},
@@ -647,9 +661,10 @@ test('uses the resolved announcement language and the global fallback at playbac
   ]);
 });
 
-for (const [cmd, label, text] of [[Command.FOLLOW, '关注', '小明关注了直播间'], [Command.LIKE, '点赞', '小明点赞了直播间']]) {
+for (const [cmd, label, text] of [[Command.FOLLOW, '关注', '小明关注了直播间'], [Command.LIKE, '点赞', '小明点赞了直播间'],
+  [Command.SHARE, '分享', '小明分享了直播间']]) {
   test(`acknowledges ${label} delivery to the host log after queuing speech`, {timeout: 5000}, async t => {
-    const {peer, received} = await mockConnection(t);
+    const {peer, received} = await mockConnection(t, {config: validateConfig({events: {share: true}})});
     peer.send(JSON.stringify({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}}));
     peer.send(JSON.stringify({cmd, data: {authorName: '小明'}, extra: {roomId: 123}}));
     const [raw] = await once(peer, 'message');

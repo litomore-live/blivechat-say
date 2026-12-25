@@ -2,6 +2,9 @@ import WebSocket from 'ws';
 import {Command, formatMessage, voiceChangeAnnouncement} from './messages.js';
 
 const maxRetries = 8;
+const eventLabels = new Map([
+  [Command.FOLLOW, '关注'], [Command.ENTER, '进场'], [Command.LIKE, '点赞'], [Command.SHARE, '分享'],
+]);
 
 export function connectPlugin({port, token, config, getConfig = () => config, configPath = '所使用的 config.json', resolveVoice = input => input, setUserVoice, queue, log = console.log, onStop = () => {}, onReady = () => {}, heartbeatMs = 30_000, timeoutMs = 35_000, initTimeoutMs = 10_000,
   createSocket = (url, options) => new WebSocket(url, options)}) {
@@ -87,8 +90,8 @@ export function connectPlugin({port, token, config, getConfig = () => config, co
     }
     if (announcement) {
       queue.enqueue(announcement, {allowRepeat: Boolean(announcement.voice) || message.cmd === Command.GIFT});
-      if ([Command.FOLLOW, Command.ENTER, Command.LIKE].includes(message.cmd)) {
-        const label = {[Command.FOLLOW]: '关注', [Command.ENTER]: '进场', [Command.LIKE]: '点赞'}[message.cmd];
+      const label = eventLabels.get(message.cmd);
+      if (label) {
         socket.send(JSON.stringify({cmd: 30, data: {level: 20, msg: `${label}事件已接收并加入语音队列`}}));
       }
     }

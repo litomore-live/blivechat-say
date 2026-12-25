@@ -173,13 +173,13 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `roomIds` | `[]` | An empty array includes all rooms. Use a list such as `[123456]` to select specific rooms. |
 | `ownerRoomId` | `null` | Room number where the broadcaster can change another viewer’s voice. Set this separately from the room filter to enable broadcaster commands. |
 | `allowFishAudioVoiceCommands` | `false` | Allows viewers and the broadcaster to select Fish Audio voices with `/voice`. |
-| `followWebFallback` | `true` | Open an extra web connection for follows in rooms connected by identity code. Restart the host after changing this setting. |
+| `followWebFallback` | `true` | Open an extra web connection for follows and shares in rooms connected by identity code. Restart the host after changing this setting. |
 | `ui.enabled` | `true` | Start the local settings console with the plugin. |
 | `ui.openBrowser` | `false` | Open the console in the default browser once the plugin starts listening. |
 | `ui.port` | `3210` | Local console port, from 1 to 65535. |
 | `events` | See below | A boolean switch for each event type. |
 
-Chat (`text`), room entries (`enter`), follows (`follow`), likes (`like`) and paid highlighted messages (`superChat`) are enabled by default. Paid gifts (`paidGift`), free gifts (`freeGift`) and fleet memberships (`member`) are disabled by default. Entries, follows and likes require the [optional event bridge](#room-entries-follows-and-likes).
+Chat (`text`), room entries (`enter`), follows (`follow`), likes (`like`) and paid highlighted messages (`superChat`) are enabled by default. Shares (`share`), paid gifts (`paidGift`), free gifts (`freeGift`) and fleet memberships (`member`) are disabled by default. Entries, follows, likes and shares require the [optional event bridge](#room-entries-follows-likes-and-shares).
 
 ### Change your voice in chat
 
@@ -262,7 +262,7 @@ The plugin detects the display name and the message body separately. It runs Fra
 | `LitoMore` sends an Arabic message | The global default voice reads the Chinese introduction. An installed Arabic voice reads the body. If none is available, the default voice reads the whole announcement. |
 | `Alice` enters the room | The plugin announces `Alice进入了直播间` (“Alice entered the room”) and tries an installed Chinese voice even if no voice preference is set. |
 
-Chat and Super Chat use both detected languages. When detection succeeds for only one part, that part determines the language. Messages containing only digits, emoji or punctuation use the viewer’s name. If only the name is identified as a language outside Chinese, English, Japanese and Korean, the plugin uses Chinese phrasing and the global voice. Entries, follows, likes, gifts and memberships use the display name, with the English-name entry behavior shown above. A `--test` preview uses the sample text itself.
+Chat and Super Chat use both detected languages. When detection succeeds for only one part, that part determines the language. Messages containing only digits, emoji or punctuation use the viewer’s name. If only the name is identified as a language outside Chinese, English, Japanese and Korean, the plugin uses Chinese phrasing and the global voice. Entries, follows, likes, shares, gifts and memberships use the display name, with the English-name entry behavior shown above. A `--test` preview uses the sample text itself.
 
 Voice selection starts with a configured `users[displayName].voice` lock, followed by the current SQLite choice and `default.voice`. With none set, ordinary playback uses the system default. A preference that matches the detected language is kept. When selecting another voice, the plugin tries the exact locale and then the language. It ranks candidates by quality (Premium, Enhanced, Standard), then favors Siri voices and higher Siri voice numbers. If detection or matching fails, it keeps the preferred voice. Mandarin, Taiwanese and Cantonese voices all match Chinese, so a selected voice such as Meijia or Sinji can read either simplified or traditional Chinese. Rate and output device come from `default`. The viewer’s `playbackGain` applies to both the name and the message, even when they use different voices.
 
@@ -278,9 +278,9 @@ Unknown fields, invalid values, malformed JSON and unavailable voice names cause
 
 When upgrading an older installation to multilingual announcements, disable **Native Speech** in the plugin manager, wait at least three seconds and enable it again. Repeat these steps to apply changes to `ui`. Changes to `followWebFallback` require a host restart. Other configuration edits take effect on save.
 
-## Room entries, follows and likes
+## Room entries, follows, likes and shares
 
-The upstream 1.x plugin SDK exposes chat, gifts, memberships and Super Chat. An optional Python bridge forwards room entries, follows and likes by adapting the host at startup. The standard chat-to-speech path works with the ordinary blivechat launcher.
+The upstream 1.x plugin SDK exposes chat, gifts, memberships and Super Chat. An optional Python bridge forwards room entries, follows, likes and shares by adapting the host at startup. The standard chat-to-speech path works with the ordinary blivechat launcher.
 
 On macOS, stop the running host and launch it from this checkout:
 
@@ -296,18 +296,21 @@ By default the launcher uses `blivechat/.venv/bin/python` in the sibling host ch
 | Open Platform `LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER` | Room entry | `BLIVECHAT_SAY_ENTER` |
 | Web `INTERACT_WORD_V2`, `msg_type=2` | Follow | `BLIVECHAT_SAY_FOLLOW` |
 | Open Platform `OPEN_LIVEROOM_INTERACT_WORD` | Follow | `BLIVECHAT_SAY_FOLLOW` |
+| Web `INTERACT_WORD_V2`, `msg_type=3` | Share | `BLIVECHAT_SAY_SHARE` |
 | Web `LIKE_INFO_V3_CLICK` | Like | `BLIVECHAT_SAY_LIKE` |
 | Open Platform `LIVE_OPEN_PLATFORM_LIKE` | Like | `BLIVECHAT_SAY_LIKE` |
 
-The bridge deduplicates retransmitted events of the same type. Each upstream user-like notification produces one announcement. Open Platform may group multiple taps into a single notification. Shares and room-wide like totals (`LIKE_INFO_V3_UPDATE`) are ignored. Set `events.enter`, `events.follow` or `events.like` to `false` to mute that event type.
+To hear “小明分享了直播间” when 小明 shares the stream, turn on **Shares** under **Events** and save, or set `events.share` to `true`. The switch takes effect on save. Rooms connected by identity code also need the web fallback enabled.
 
-Rooms connected by identity code use the older `LIVE_OPEN_PLATFORM_*` stream. The newer follow event `OPEN_LIVEROOM_INTERACT_WORD` may be absent. By default, the bridge reuses the host’s Bilibili HTTP session to open a second, web-based connection for follows. This listener starts and stops with the room. Chat, entries and likes continue over the original connection. Set `followWebFallback` to `false` to disable the extra listener. For a custom configuration, launch with `BLIVECHAT_SAY_CONFIG=/path/to/config.json ./bridge/start-blivechat.command` so the bridge and plugin inherit the same path.
+The bridge deduplicates retransmitted events of the same type. Each upstream user-like notification produces one announcement. Open Platform may group multiple taps into a single notification. Room-wide like totals (`LIKE_INFO_V3_UPDATE`) are ignored. Set `events.enter`, `events.follow` or `events.like` to `false` to mute that event type.
 
-The web connection is subject to Bilibili authentication and anti-abuse checks. If it fails, check the host’s login state and logs. The bridge uses only events delivered by Bilibili and does not read browser credentials. Live like announcements still need verification with a real event after restarting the bridge. [Bilibili Open Platform follow event specification](https://openhome.bilibili.com/doc/4/c7b549c9-d5d6-0331-b510-465ed4107e01)
+Rooms connected by identity code use the older `LIVE_OPEN_PLATFORM_*` stream. The newer follow event `OPEN_LIVEROOM_INTERACT_WORD` may be absent. By default, the bridge reuses the host’s Bilibili HTTP session to open a second, web-based connection for follows and shares. This listener starts and stops with the room. Chat, entries and likes continue over the original connection. Set `followWebFallback` to `false` to disable the extra listener. For a custom configuration, launch with `BLIVECHAT_SAY_CONFIG=/path/to/config.json ./bridge/start-blivechat.command` so the bridge and plugin inherit the same path.
+
+The web connection is subject to Bilibili authentication and anti-abuse checks. If it fails, check the host’s login state and logs. The bridge uses only events delivered by Bilibili and does not read browser credentials. Live like and share announcements still need verification with a real event after restarting the bridge. [Bilibili Open Platform follow event specification](https://openhome.bilibili.com/doc/4/c7b549c9-d5d6-0331-b510-465ed4107e01)
 
 ### Diagnose event delivery
 
-`bridge/runtime-status.json` records the current process ID, received command names and counts, web listener status, and the `forwardedFollows`, `forwardedEnters` and `forwardedLikes` counters. It omits identity codes, cookies and message bodies. Under `webListeners`, `connected` means the listener received a server heartbeat. `failed:InitError` or `failed:AuthError` indicates an initialization or authentication failure.
+`bridge/runtime-status.json` records the current process ID, received command names and counts, web listener status, and the `forwardedFollows`, `forwardedEnters`, `forwardedLikes` and `forwardedShares` counters. It omits identity codes, cookies and message bodies. Under `webListeners`, `connected` means the listener received a server heartbeat. `failed:InitError` or `failed:AuthError` indicates an initialization or authentication failure.
 
 Use the two host log entries to trace an event from the bridge to the speech queue. The plugin emits the queue confirmations in Chinese.
 
@@ -316,6 +319,7 @@ Use the two host log entries to trace an event from the bridge to the speech que
 | Entry | `Enter event forwarded` | `进场事件已接收并加入语音队列` |
 | Follow | `Follow event forwarded` | `关注事件已接收并加入语音队列` |
 | Like | `Like event forwarded` | `点赞事件已接收并加入语音队列` |
+| Share | `Share event forwarded` | `分享事件已接收并加入语音队列` |
 
 ## Development
 

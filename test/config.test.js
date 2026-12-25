@@ -20,7 +20,7 @@ test('reads legacy templates only as event switches and honors explicit event se
     templates: {like: '', paidGift: '谢谢{author}', follow: '', text: '旧文案'},
     events: {follow: true},
   });
-  assert.deepEqual(config.events, {text: true, enter: true, like: false, follow: true, superChat: true,
+  assert.deepEqual(config.events, {text: true, enter: true, like: false, follow: true, share: false, superChat: true,
     paidGift: true, freeGift: false, member: false});
   assert.equal('templates' in config, false);
   assert.throws(() => validateConfig({events: {unknown: false}}));

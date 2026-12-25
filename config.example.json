@@ -27,6 +27,7 @@
     "enter": true,
     "follow": true,
     "like": true,
+    "share": false,
     "superChat": true,
     "paidGift": false,
     "freeGift": false,

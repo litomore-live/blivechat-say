@@ -1,6 +1,6 @@
-"""Optional runtime adapter for follow, room-entry and like events missing from the SDK.
+"""Optional runtime adapter for room entries, follows, likes and shares missing from the SDK.
 
-Web event: blivedm.models.web.InteractWordV2Message, msg_type == 2.
+Web interactions: blivedm.models.web.InteractWordV2Message.
 Open-platform event: OPEN_LIVEROOM_INTERACT_WORD (Bilibili official docs).
 Only events actually delivered to the host can be forwarded.
 """
@@ -12,7 +12,10 @@ from collections import OrderedDict
 FOLLOW_COMMAND = 'BLIVECHAT_SAY_FOLLOW'
 ENTER_COMMAND = 'BLIVECHAT_SAY_ENTER'
 LIKE_COMMAND = 'BLIVECHAT_SAY_LIKE'
-EVENT_COMMANDS = {'follow': FOLLOW_COMMAND, 'enter': ENTER_COMMAND, 'like': LIKE_COMMAND}
+SHARE_COMMAND = 'BLIVECHAT_SAY_SHARE'
+EVENT_COMMANDS = {'follow': FOLLOW_COMMAND, 'enter': ENTER_COMMAND, 'like': LIKE_COMMAND, 'share': SHARE_COMMAND}
+WEB_FALLBACK_EVENTS = {2: 'follow', 3: 'share'}
+WEB_INTERACTIONS = {1: 'enter', **WEB_FALLBACK_EVENTS}
 logger = logging.getLogger('blivechat-say.follow')
 
 
@@ -50,9 +53,9 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
     @functools.wraps(previous_interact)
     def on_interact(self, client, message):
         previous_interact(self, client, message)
-        if message.msg_type in (1, 2):
-            forward(client, message.username, message.uid, message.timestamp,
-                    event='enter' if message.msg_type == 1 else 'follow')
+        event = WEB_INTERACTIONS.get(message.msg_type)
+        if event:
+            forward(client, message.username, message.uid, message.timestamp, event=event)
 
     handler_cls._on_interact_word_v2 = on_interact
     # blivedm caches whether an inherited callback is a no-op.
@@ -95,7 +98,7 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
                     data.get('msg_id', ''), event='like')
         return on_like
 
-    # Use the primary connection only; the extra web listener remains follow-only.
+    # Only the primary connection handles likes.
     # LIKE_INFO_V3_UPDATE is a room total and must not announce a user action.
     for command, open_platform in [('LIVE_OPEN_PLATFORM_LIKE', True), ('LIKE_INFO_V3_CLICK', False)]:
         callbacks[command] = like_callback(callbacks.get(command), open_platform)
@@ -111,5 +114,5 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
         handler_cls.handle = handle
     handler_cls._blivechat_say_follow_installed = True
     handler_cls._blivechat_say_forward = staticmethod(forward)
-    logger.info('Follow, room-entry and like event adapter installed')
+    logger.info('Room entry, follow, like and share event adapter installed')
     return forward

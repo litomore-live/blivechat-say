@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from diagnostics import Diagnostics
-from follow_events import ENTER_COMMAND, FOLLOW_COMMAND, LIKE_COMMAND, install
+from follow_events import ENTER_COMMAND, FOLLOW_COMMAND, LIKE_COMMAND, SHARE_COMMAND, install
 
 
 class FollowEventsTest(unittest.TestCase):
@@ -35,7 +35,7 @@ class FollowEventsTest(unittest.TestCase):
         self.client = types.SimpleNamespace(room_key='room-1', room_id=123)
 
     def test_only_actual_follow_is_announced(self):
-        for msg_type in [3, 4, 5, 6]:
+        for msg_type in [4, 5, 6]:
             self.handler._on_interact_word_v2(self.client, types.SimpleNamespace(msg_type=msg_type))
         self.assertEqual(self.events, [])
         message = types.SimpleNamespace(msg_type=2, username='小明', uid=10, timestamp=1234)
@@ -50,13 +50,13 @@ class FollowEventsTest(unittest.TestCase):
         self.handler._on_interact_word_v2(self.client, message)
         self.assertEqual(len(self.events), 2)
 
-    def test_web_entry_is_separate_from_follow_and_deduplicates_replays(self):
+    def test_web_interactions_deduplicate_replays_per_event_type(self):
         message = types.SimpleNamespace(msg_type=1, username='小明', uid=10, timestamp=1234)
-        self.handler._on_interact_word_v2(self.client, message)
-        self.handler._on_interact_word_v2(self.client, message)
-        message.msg_type = 2
-        self.handler._on_interact_word_v2(self.client, message)
-        self.assertEqual([event[0] for event in self.events], [ENTER_COMMAND, FOLLOW_COMMAND])
+        for msg_type in (1, 2, 3):
+            message.msg_type = msg_type
+            self.handler._on_interact_word_v2(self.client, message)
+            self.handler._on_interact_word_v2(self.client, message)
+        self.assertEqual([event[0] for event in self.events], [ENTER_COMMAND, FOLLOW_COMMAND, SHARE_COMMAND])
         self.assertEqual(self.events[0][1]['authorName'], '小明')
         self.assertEqual(self.events[0][2], {'roomId': 123})
 
@@ -122,14 +122,15 @@ class FollowEventsTest(unittest.TestCase):
                 callback(self.handler, self.client, {'data': data})
         self.assertEqual(self.events, [])
 
-    def test_diagnostics_counts_likes_separately(self):
+    def test_diagnostics_counts_events_separately(self):
         with TemporaryDirectory() as directory:
             diagnostics = Diagnostics(Path(directory) / 'status.json')
-            for event in ['enter', 'follow', 'like', 'like']:
+            for event in ['enter', 'follow', 'like', 'like', 'share']:
                 diagnostics.forwarded(event)
             self.assertEqual(diagnostics.data['forwardedEnters'], 1)
             self.assertEqual(diagnostics.data['forwardedFollows'], 1)
             self.assertEqual(diagnostics.data['forwardedLikes'], 2)
+            self.assertEqual(diagnostics.data['forwardedShares'], 1)
 
 
 if __name__ == '__main__':
