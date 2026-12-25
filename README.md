@@ -323,6 +323,8 @@ Use the two host log entries to trace an event from the bridge to the speech que
 
 ## Development
 
+The [Test workflow](.github/workflows/test.yml) runs on pushes to `main`, pull requests and manual runs. Both jobs use Ubuntu. The first builds the settings UI and runs the plugin tests with the latest stable Node.js release. The second tests the bridge with Python 3.12. When the plugin needs a newer version of `voices`, update the pinned commit in the workflow.
+
 ```sh
 npm run check
 npm test
