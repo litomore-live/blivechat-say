@@ -806,3 +806,26 @@ test('only the configured room owner can target a viewer by exact or quoted name
     assert.equal(formatMessage(message, config), null);
   }
 });
+
+test('records incoming chat after initialization even when speech is disabled', {timeout: 5000}, async t => {
+  const records = [];
+  const logged = Promise.withResolvers();
+  const {peer, received} = await mockConnection(t, {
+    config: validateConfig({events: {text: false}}),
+    history: {
+      system: code => records.push(code),
+      message(message, config) {
+        records.push([message.data[4], config.events.text]);
+        if (records.length === 3) logged.resolve();
+      },
+    },
+  });
+  peer.send(JSON.stringify(danmaku('before init')));
+  peer.send(JSON.stringify({cmd: Command.INIT, data: {sdkVersion: '1.0.1'}}));
+  peer.send(JSON.stringify(danmaku('你好')));
+  peer.send(JSON.stringify(danmaku('你好')));
+  await logged.promise;
+  await nextTurn();
+  assert.deepEqual(records, ['connected', ['你好', false], ['你好', false]]);
+  assert.deepEqual(received, []);
+});

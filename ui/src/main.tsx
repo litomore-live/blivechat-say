@@ -3,20 +3,21 @@ import {createRoot} from 'react-dom/client';
 import {Check, CircleAlert, FileText, Languages, Monitor, RotateCcw, Save} from 'lucide-react';
 import {Masthead, PixelIcon} from './pixels';
 import {EventsPanel, RulesPanel, VoicePanel} from './panels';
+import {HistoryPanel} from './history';
 import {ViewersPanel} from './viewers';
 import {audioSettings, errorText, request, toConfig, toDraft, withoutAudioSettings, type AudioSettings, type Draft, type Snapshot,
   type ViewerVoiceState, type Voice} from './settings';
 import {LocaleContext, messages, readLocale, setDocumentLocale} from './i18n';
 import './style.css';
 
-const pages = ['viewers', 'voice', 'events', 'rules'] as const;
+const pages = ['viewers', 'voice', 'events', 'rules', 'history'] as const;
 
 function App() {
   const [locale, setLocale] = useState(readLocale);
   const t = messages[locale];
   useEffect(() => setDocumentLocale(locale), [locale]);
 
-  const [page, setPage] = useState<typeof pages[number]>('viewers');
+  const [page, setPage] = useState<typeof pages[number]>(location.hash === '#history' ? 'history' : 'viewers');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<Draft | null>(null);
@@ -187,7 +188,10 @@ function App() {
     <Masthead />
     <header className="toolbar">
       <nav aria-label={t.pages}>
-        {pages.map(item => <button type="button" key={item} aria-current={page === item ? 'page' : undefined} onClick={() => setPage(item)}>
+        {pages.map(item => <button type="button" key={item} aria-current={page === item ? 'page' : undefined} onClick={() => {
+          setPage(item);
+          history.replaceState(null, '', item === 'history' ? '#history' : location.pathname + location.search);
+        }}>
           <PixelIcon name={item} /><span>{t[item]}</span>
         </button>)}
       </nav>
@@ -210,6 +214,7 @@ function App() {
       <h1 className="sr-only">{t[page]}</h1>
       {error && <div className="notice error" role="alert"><CircleAlert size={18} />{t[error.action]} · {errorText(error.cause, locale)}</div>}
       {message && <div className="notice" role="status"><Check size={18} />{t[message]}</div>}
+      {page === 'history' && <LocaleContext value={locale}><HistoryPanel /></LocaleContext>}
       {draft && snapshot && baseline && <LocaleContext value={locale}><fieldset className="panels" disabled={saving || loading} aria-label={t.settings}>
         {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} />}
         {page === 'events' && <EventsPanel draft={draft} change={change} />}

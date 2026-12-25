@@ -63,7 +63,7 @@ function biliIdReading(author) {
   return `bili ${digits.slice(-4).split('').join(' ')}`;
 }
 
-export function formatMessage(message, config) {
+export function readEvent(message, config) {
   if (!message || typeof message !== 'object' || message.extra?.isFromPlugin) return null;
   if (config.roomIds.length && !config.roomIds.includes(message.extra?.roomId)) return null;
   const data = message.data;
@@ -79,7 +79,6 @@ export function formatMessage(message, config) {
     author = data.authorName;
     if (socialEvents.has(message.cmd)) {
       if (typeof author !== 'string' || !author.trim()) return null;
-      if (message.cmd === Command.ENTER && config.ignoredEnterUsers.includes(author)) return null;
       event = socialEvents.get(message.cmd);
     } else if (message.cmd === Command.SUPER_CHAT && typeof data.content === 'string' && data.content.trim()) {
       event = 'superChat';
@@ -90,7 +89,17 @@ export function formatMessage(message, config) {
       event = 'member';
     }
   }
-  if (!event || !config.events[event] || config.ignoredUsers.includes(author)) return null;
+  return event ? {event, author, content} : null;
+}
+
+export function formatMessage(message, config) {
+  const incoming = readEvent(message, config);
+  if (!incoming) return null;
+  const {event, author} = incoming;
+  let {content} = incoming;
+  const data = message.data;
+  if (!config.events[event] || config.ignoredUsers.includes(author)) return null;
+  if (event === 'enter' && config.ignoredEnterUsers.includes(author)) return null;
 
   if (event === 'text') {
     const command = /^\/voice(?:\s+([\s\S]*))?$/u.exec(content.trim());

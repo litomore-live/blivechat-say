@@ -50,7 +50,7 @@ Choose **Save library & volume** to save the library and per-source playback mul
 
 ### Open the local settings UI
 
-When blivechat starts the plugin, open [the local console](http://127.0.0.1:3210) in your browser or add the address as a custom browser dock in OBS. The console listens only on `127.0.0.1`, stays available while the plugin reconnects and closes when the plugin exits. Set `ui.openBrowser` to `true` in `config.json` to open a browser tab on startup.
+When blivechat starts the plugin, open [localhost:3210](http://localhost:3210) or [127.0.0.1:3210](http://127.0.0.1:3210) in your browser or add either address as a custom browser dock in OBS. Both addresses share the same settings and activity log. The console listens only on `127.0.0.1`, stays available while the plugin reconnects and closes when the plugin exits. Set `ui.openBrowser` to `true` in `config.json` to open a browser tab on startup.
 
 The console opens in English by default. Use the language menu in the toolbar to switch to Simplified Chinese. Your browser remembers the choice. Changing the interface language leaves voice selection and spoken announcements unchanged.
 
@@ -73,6 +73,14 @@ To balance one viewer’s volume, select their original display name under **Vie
 On macOS, the plugin multiplies the viewer’s setting by the playback level of each voice source. For example, a Fish Audio level of `1.5` and a viewer multiplier of `0.8` give that viewer a final gain of `1.2`. On Windows, it multiplies the default volume (100 when unset) by the viewer’s setting and rounds to a whole number up to 100.
 
 Use `npm run ui:dev` for Vite hot updates and `npm run ui:build` to type-check and build the frontend.
+
+### Activity log
+
+Open [Activity log](http://127.0.0.1:3210/#history) to review messages, gifts, other room events and plugin connection or playback failures. Select **Chat only** for regular text messages. Combine an event type with a nickname or message search and a local time range. The end time includes the entire selected minute. The newest page refreshes every three seconds while you are at the top and no end time is set. Each page holds up to 50 entries.
+
+Recording starts when the updated plugin connects to blivechat. The plugin saves original messages for rooms selected by `roomIds`, including repeated messages, voice commands and messages muted by speech settings. It excludes mirrored and plugin-generated messages. Opening the standalone console lets you read existing history while the plugin is offline. Earlier messages that were never recorded cannot be recovered.
+
+History stays on this computer in a separate SQLite file beside the active configuration, for example `config.history.sqlite3` for `config.json`. It persists across restarts with no automatic expiry. Keep the file private. To remove the history, close the plugin and standalone console, then delete only the history database and its associated `-wal` and `-shm` files if present.
 
 ## Connect to blivechat
 

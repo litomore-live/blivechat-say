@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {setTimeout} from 'node:timers/promises';
+import {openHistory} from '../src/history.js';
+import {Command} from '../src/messages.js';
 import {createUiApi} from '../src/ui-api.js';
 import {localDate, openVoiceState, voiceDatabasePath} from '../src/voice-state.js';
 import {createVoiceCatalog} from '../src/voice-selection.js';
@@ -221,4 +223,54 @@ test('saves unlocks and live edits together, rejecting conflicting or invalid ba
   t.after(() => plugin.close());
   assert.equal(plugin.config.users.Alice.voice, 'en-voice');
   await plugin.setUserVoice('Alice', 'zh-voice');
+});
+
+test('keeps original messages across restarts and combines history filters independently of speech settings', async t => {
+  const {path, api} = await setup(t, {roomIds: [42], events: {text: false}, ignoredUsers: ['Alice'],
+    default: {replacements: {原文: '读音'}}});
+  const config = await loadConfig(path);
+  assert.deepEqual((await api('history')).data, {entries: [], more: false});
+  const history = openHistory(path);
+  const extra = {roomId: 42};
+  const data = ['', 100, 'Alice', 0, '原文 %_ [doge]', 0, false, 1, false, true, 0, 'id', '', 0, {}, 0, 'private-id', '', false];
+  const message = {cmd: Command.TEXT, data, extra};
+  history.message(message, config);
+  history.message({...message, extra: {roomId: 43}}, config);
+  history.message({...message, extra: {...extra, isFromPlugin: true}}, config);
+  history.message({...message, data: [...data.slice(0, 18), true]}, config);
+  history.message({cmd: Command.FOLLOW, data: {authorName: 'Alice', timestamp: 101}, extra}, config);
+  history.message({cmd: Command.GIFT, data: {authorName: 'Bob', timestamp: 102, giftName: '花', num: 2, totalCoin: 200}, extra}, config);
+  history.close();
+
+  const restarted = openHistory(path);
+  t.after(() => restarted.close());
+  restarted.system('connected');
+  const {entries} = (await api('history')).data;
+  assert.deepEqual(entries.map(entry => entry.type), ['system', 'paidGift', 'follow', 'text']);
+  assert.equal(entries[1].content, '花 × 2');
+  assert.deepEqual(entries[3], {id: 1, type: 'text', room: 42, time: 100000, author: 'Alice', content: data[4]});
+  for (const filter of ['type=text&q=aliCe&from=100000&until=101000', 'q=%25_', 'q=原文', 'until=100001']) {
+    assert.deepEqual((await api('history?' + filter)).data.entries, [entries[3]]);
+  }
+  assert.deepEqual((await api('history?from=100001&type=text')).data.entries, []);
+  for (const invalid of ['from=abc', 'until=-3', 'from=2&until=1', 'type=unknown', 'beforeTime=1', 'beforeId=0&beforeTime=1']) {
+    assert.equal((await api('history?' + invalid)).status, 400);
+  }
+});
+
+test('history pagination is stable with simultaneous messages and new arrivals', async t => {
+  const {path, api} = await setup(t, {});
+  const history = openHistory(path);
+  t.after(() => history.close());
+  const config = await loadConfig(path);
+  const send = () => history.message({cmd: Command.SUPER_CHAT, data: {timestamp: 10, authorName: 'Alice', content: '加油', price: 30}}, config);
+  for (let i = 0; i < 52; i++) send();
+  const {data: first} = await api('history?type=superChat');
+  assert.equal(first.more, true);
+  assert.equal(first.entries.length, 50);
+  const last = first.entries.at(-1);
+  send();
+  const {data: next} = await api(`history?type=superChat&beforeTime=${last.time}&beforeId=${last.id}`);
+  assert.equal(next.more, false);
+  assert.deepEqual(next.entries.map(entry => entry.id), [2, 1]);
 });

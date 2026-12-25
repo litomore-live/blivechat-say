@@ -36,6 +36,12 @@ const icons = {
     <path fill="#ffdc65" d="M6 4h4v1h1v1h1v4h1v1H3v-1h1V6h1V5h1zM7 13h2v1H7z"/>
     <path fill="white" d="M5 6h1v3H5z"/>
   </>,
+  history: <>
+    <path d="M2 1h12v1h1v10h-1v1H7v1H5v1H3v-2H1V2h1z"/>
+    <path fill="#8ddfff" d="M2 2h12v10H6v1H4v-1H2z"/>
+    <path fill="white" d="M3 3h10v1H3z"/>
+    <path d="M4 6h8v1H4zM4 9h6v1H4z"/>
+  </>,
   rules: <>
     <path d="M4 1h5v1h6v2H9v2H4V4H1V2h3zM9 6h5v1h1v2h-1v1H9V9H1V7h8zM3 10h5v2h7v2H8v1H3v-1H1v-2h2z"/>
     <path fill="#72f2db" d="M5 2h3v3H5zM10 7h3v2h-3zM4 11h3v3H4z"/>

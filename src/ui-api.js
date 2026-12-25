@@ -8,6 +8,7 @@ import {isFishModelId, lookupFishModel} from './fish-audio.js';
 import {previewSpeech} from './speech.js';
 import {createVoiceCatalog} from './voice-selection.js';
 import {openVoiceState, readViewerVoiceState} from './voice-state.js';
+import {historyTypes, readHistory} from './history.js';
 import {LocalizedError} from './localized-error.js';
 
 class HttpError extends LocalizedError {
@@ -74,6 +75,26 @@ async function saveConfig(path, config, revision, commit) {
   return revisionOf(contents);
 }
 
+function historyFilters(params) {
+  const type = params.get('type');
+  const query = params.get('q')?.trim();
+  const invalid = new HttpError(400, 'Invalid log filters.', '运行日志筛选条件无效');
+  function integer(key) {
+    if (!params.has(key)) return;
+    const value = params.get(key);
+    if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) throw invalid;
+    return Number(value);
+  }
+  const from = integer('from');
+  const until = integer('until');
+  const time = integer('beforeTime');
+  const id = integer('beforeId');
+  if ((type && !historyTypes.includes(type)) || query?.length > 256 ||
+    (from !== undefined && until !== undefined && from >= until) ||
+    (time === undefined) !== (id === undefined) || id === 0) throw invalid;
+  return {type, query, from, until, before: id ? {time, id} : undefined};
+}
+
 function withViewerChanges(rules, changes) {
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
     throw new HttpError(400, 'Invalid viewer voice changes.', '观众换音设置无效');
@@ -108,15 +129,20 @@ export function createUiApi(path, {platform = process.platform, list, configured
 
   return async (request, response, next) => {
     if (!request.url?.startsWith('/api/')) return next();
-    const host = `127.0.0.1:${request.socket.localPort}`;
+    const {localPort} = request.socket;
     const {origin} = request.headers;
-    if (request.headers.host !== host || (origin !== undefined && origin !== `http://${host}`)) {
+    const host = request.headers.host?.toLowerCase();
+    const local = host === `127.0.0.1:${localPort}` || host === `localhost:${localPort}`
+      || (localPort === 80 && (host === '127.0.0.1' || host === 'localhost'));
+    if (!local || (origin !== undefined && origin !== new URL(`http://${host}`).origin)) {
       return json(response, 403, {error: 'Use the local console to access this endpoint.', errorZh: '请从本地控制台访问此接口'});
     }
 
     try {
       const url = new URL(request.url, `http://${host}`);
       switch (`${request.method} ${url.pathname}`) {
+        case 'GET /api/history':
+          return json(response, 200, readHistory(path, historyFilters(url.searchParams)));
         case 'GET /api/settings': {
           const contents = await readFile(path, 'utf8');
           const config = validate(JSON.parse(contents));

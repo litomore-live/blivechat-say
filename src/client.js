@@ -6,7 +6,7 @@ const eventLabels = new Map([
   [Command.FOLLOW, '关注'], [Command.ENTER, '进场'], [Command.LIKE, '点赞'], [Command.SHARE, '分享'],
 ]);
 
-export function connectPlugin({port, token, config, getConfig = () => config, configPath = '所使用的 config.json', resolveVoice = input => input, setUserVoice, queue, log = console.log, onStop = () => {}, onReady = () => {}, heartbeatMs = 30_000, timeoutMs = 35_000, initTimeoutMs = 10_000,
+export function connectPlugin({port, token, history, config, getConfig = () => config, configPath = '所使用的 config.json', resolveVoice = input => input, setUserVoice, queue, log = console.log, onStop = () => {}, onReady = () => {}, heartbeatMs = 30_000, timeoutMs = 35_000, initTimeoutMs = 10_000,
   createSocket = (url, options) => new WebSocket(url, options)}) {
   if (!/^\d+$/u.test(String(port)) || Number(port) < 1 || Number(port) > 65535 || !token) {
     throw new Error('缺少或无效的 BLC_PORT / BLC_TOKEN；请从 blivechat 启动插件');
@@ -63,6 +63,7 @@ export function connectPlugin({port, token, config, getConfig = () => config, co
       initialized = true;
       clearTimeout(initTimeout);
       onReady();
+      history?.system('connected');
       log(`已连接 blivechat ${message.data.blcVersion}，语音播报已就绪`);
       return;
     }
@@ -70,6 +71,9 @@ export function connectPlugin({port, token, config, getConfig = () => config, co
       log(`请编辑 ${configPath}，保存后自动加载；followWebFallback 的修改需重启宿主`);
       return;
     }
+    // Capture the original event even if speech is muted, delayed or deduplicated.
+    try { history?.message(message, getConfig()); }
+    catch (error) { log(`无法记录直播事件：${error.message}`); }
     // Keep a viewer's next chat behind their in-flight configuration change.
     pendingMessages = pendingMessages.then(() => handleMessage(message)).catch(error => log(error.message));
   });
@@ -124,6 +128,7 @@ export function maintainPluginConnection({createQueue, onStop, log = console.log
         }
         const delay = Math.min(retryDelayMs * 2 ** retries, 10_000);
         retries++;
+        options.history?.system('reconnecting');
         log(`${error?.message ?? 'blivechat 已断开'}，${delay / 1000} 秒后重连（${retries}/${maxRetries}）`);
         retryTimer = setTimeout(connect, delay);
       },

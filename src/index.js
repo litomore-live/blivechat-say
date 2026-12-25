@@ -3,6 +3,7 @@ import {resolve} from 'node:path';
 import * as voices from '../../voices/src/index.js';
 import {defaultConfigPath, initializeConfig} from './config.js';
 import {openVoiceState} from './voice-state.js';
+import {openHistory} from './history.js';
 import {watchConfig} from './watch-config.js';
 import {SpeechQueue} from './queue.js';
 import {maintainPluginConnection} from './client.js';
@@ -63,6 +64,7 @@ async function main() {
   const settings = await watchConfig({path, getVoices: configuredVoices, onChange: config => {
     queue?.updateLimits(config);
   }});
+  const history = openHistory(path);
   function createQueue() {
     const sessionQueue = new SpeechQueue({
       ...settings.config,
@@ -70,7 +72,10 @@ async function main() {
         config: settings.config, catalog: settings.catalog, say, saySegments, isStopped: () => sessionQueue.stopped,
       }),
       cancel: stopSpeech,
-      onError: error => console.error(`播报失败：${error.message}`),
+      onError: error => {
+        console.error(`播报失败：${error.message}`);
+        history?.system('speechFailed');
+      },
     });
     queue = sessionQueue;
     return sessionQueue;
@@ -79,9 +84,11 @@ async function main() {
   let ui;
   try {
     client = maintainPluginConnection({
-      port: process.env.BLC_PORT, token: process.env.BLC_TOKEN, getConfig: () => settings.config, configPath: path, createQueue,
+      history, port: process.env.BLC_PORT, token: process.env.BLC_TOKEN, getConfig: () => settings.config, configPath: path, createQueue,
       resolveVoice: input => resolveVoice(input, settings.catalog), setUserVoice: settings.setUserVoice,
       onStop: error => {
+        history?.system('disconnected');
+        history?.close();
         ui?.close();
         settings.close();
         if (error) console.error(error.message);
@@ -90,6 +97,7 @@ async function main() {
       },
     });
   } catch (error) {
+    history?.close();
     settings.close();
     throw error;
   }

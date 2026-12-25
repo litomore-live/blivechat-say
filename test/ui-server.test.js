@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {get} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
@@ -46,6 +47,38 @@ test('serves the build and the plugin config on loopback, retaining API origin c
   assert.equal(settings.path, path);
   assert.equal(settings.config.ui.port, 3211);
   assert.equal((await fetch(url + '/api/settings', {headers: {Origin: 'https://example.org'}})).status, 403);
+});
+
+test('localhost and 127.0.0.1 share settings but each API request must use its own origin and port', async t => {
+  const {path, options} = await fixture(t);
+  const server = await startUiServer(path, {port: 0}, options);
+  t.after(() => server.close());
+  const {port} = server.address();
+  const local = `http://localhost:${port}`;
+  const ip = `http://127.0.0.1:${port}`;
+  assert.equal(await (await fetch(local)).text(), '<title>Console</title>');
+  const settings = await (await fetch(local + '/api/settings')).json();
+  assert.equal(settings.path, path);
+  const playbackGains = {...settings.config.default.playbackGains, native: 0.75};
+  const saved = await fetch(local + '/api/audio-settings', {
+    method: 'PUT', headers: {Origin: local, 'Content-Type': 'application/json'},
+    body: JSON.stringify({playbackGains, revision: settings.audioRevision, fishAudioVoices: {}}),
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await (await fetch(ip + '/api/settings')).json()).config.default.playbackGains, playbackGains);
+  assert.equal((await fetch(local + '/api/history', {headers: {Origin: local}})).status, 200);
+  for (const origin of [ip, 'http://localhost:1', 'https://example.org', 'null']) {
+    assert.equal((await fetch(local + '/api/settings', {headers: {Origin: origin}})).status, 403);
+  }
+  for (const host of [`localhost.example.org:${port}`, 'localhost:1', `192.168.1.1:${port}`]) {
+    const status = await new Promise((resolve, reject) => {
+      get(ip + '/api/settings', {headers: {Host: host}}, response => {
+        response.resume();
+        resolve(response.statusCode);
+      }).on('error', reject);
+    });
+    assert.equal(status, 403);
+  }
 });
 
 test('opens the browser only after binding the requested port and tolerates a failed launch', async t => {
