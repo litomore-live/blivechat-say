@@ -3,6 +3,7 @@ import {announcementLanguage, detectLanguage, hasLocalizedAnnouncement} from './
 
 // Wire format follows blcsdk/blcsdk/models.py, not the frontend chat protocol.
 export const Command = Object.freeze({HEARTBEAT: 0, INIT: 1, ADMIN: 5, TEXT: 50, GIFT: 51, MEMBER: 52, SUPER_CHAT: 53,
+  PROFILE: 'BLIVECHAT_SAY_PROFILE',
   FOLLOW: 'BLIVECHAT_SAY_FOLLOW', ENTER: 'BLIVECHAT_SAY_ENTER', LIKE: 'BLIVECHAT_SAY_LIKE', SHARE: 'BLIVECHAT_SAY_SHARE'});
 
 export function cleanText(text, maxLength) {

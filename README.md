@@ -62,6 +62,10 @@ The built-in console uses the plugin's configuration file. To edit settings whil
 
 The **Viewers** page combines individual rules, live voice choices and ignored names. Search by original display name, spoken name or voice. Use the arrow keys and Enter to select a result. The viewer’s current voice and daily usage update while the page is open.
 
+The viewer list and details use the Bilibili avatar received for an exact display name. Click an avatar with an external-link icon to open that viewer’s profile in a new tab. Click the name to edit settings. If the plugin has only an Open ID, expand **Bilibili profile**, paste the public UID or profile URL and save. Clear the field to use the detected UID again. The running plugin can also ask blivechat for a manually linked account’s avatar. The pixel icon remains when no image is available.
+
+The plugin stores avatar URLs and public UIDs in the local history database, including for viewers without rules. It caches incoming avatars when displayed. It does not automatically add these viewers to your settings. Restart the bridge to pick up avatars from entries, follows, shares and likes. Existing logs without avatar data cannot supply past images.
+
 Choose a voice under **Personal voice** and click **Save settings**. With **Lock voice** off, the viewer can still use `/voice`. Changes you make in the console leave the viewer’s daily allowance untouched.
 
 Turn on **Lock voice** to block both viewer and broadcaster voice commands. Turning it off keeps the selected voice. Choose **Use default voice** to clear the personal choice and use the room default. The lock leaves [language selection](#languages-and-voice-selection) unchanged.
@@ -172,6 +176,7 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `default.replacements` | `{}` | Literal text replacements for chat and Super Chat message bodies. |
 | `default.dailyVoiceChangeLimit` | `3` | Number of voice changes each viewer can make per local calendar day. Set to zero to disable changes. |
 | `users` | `{}` | Per-viewer preferences keyed by exact display name. Each entry can set `voice`, `playbackGain`, `spokenName`, `chatBodyOnly`, `replacements` and `dailyVoiceChangeLimit`. |
+| `users[displayName].bilibiliUid` | Unset | Optional public Bilibili UID as a string. Overrides the detected profile link. |
 | `users[displayName].playbackGain` | `1` | Multiplier from 0 to 2 for all announcements by this viewer. Set to 0 to skip speech synthesis or leave blank in the UI to restore the original level. |
 | `ignoredUsers` | `[]` | Skip all announcements for these exact display names. |
 | `ignoredEnterUsers` | `[]` | Skip room-entry announcements for these exact display names. |
@@ -312,7 +317,7 @@ To hear “小明分享了直播间” when 小明 shares the stream, turn on **
 
 The bridge deduplicates retransmitted events of the same type. Each upstream user-like notification produces one announcement. Open Platform may group multiple taps into a single notification. Room-wide like totals (`LIKE_INFO_V3_UPDATE`) are ignored. Set `events.enter`, `events.follow` or `events.like` to `false` to mute that event type.
 
-Rooms connected by identity code use the older `LIVE_OPEN_PLATFORM_*` stream. The newer follow event `OPEN_LIVEROOM_INTERACT_WORD` may be absent. By default, the bridge reuses the host’s Bilibili HTTP session to open a second, web-based connection for follows and shares. This listener starts and stops with the room. Chat, entries and likes continue over the original connection. Set `followWebFallback` to `false` to disable the extra listener. For a custom configuration, launch with `BLIVECHAT_SAY_CONFIG=/path/to/config.json ./bridge/start-blivechat.command` so the bridge and plugin inherit the same path.
+Rooms connected by identity code use the older `LIVE_OPEN_PLATFORM_*` stream. The newer follow event `OPEN_LIVEROOM_INTERACT_WORD` may be absent. By default, the bridge reuses the host’s Bilibili HTTP session to open a second, web-based connection for follows and shares. This listener starts and stops with the room. Chat, entries and likes continue over the original connection. The web connection can supply additional profile data for these events without repeating announcements or history entries. Set `followWebFallback` to `false` to disable the extra listener. For a custom configuration, launch with `BLIVECHAT_SAY_CONFIG=/path/to/config.json ./bridge/start-blivechat.command` so the bridge and plugin inherit the same path.
 
 The web connection is subject to Bilibili authentication and anti-abuse checks. If it fails, check the host’s login state and logs. The bridge uses only events delivered by Bilibili and does not read browser credentials. Live like and share announcements still need verification with a real event after restarting the bridge. [Bilibili Open Platform follow event specification](https://openhome.bilibili.com/doc/4/c7b549c9-d5d6-0331-b510-465ed4107e01)
 

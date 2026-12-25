@@ -122,6 +122,24 @@ class FollowEventsTest(unittest.TestCase):
                 callback(self.handler, self.client, {'data': data})
         self.assertEqual(self.events, [])
 
+    def test_avatars_distinguish_open_ids_from_web_uids(self):
+        avatar = '//i0.hdslb.com/bfs/face/photo.jpg'
+        for cmd in ['LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER', 'LIVE_OPEN_PLATFORM_LIKE', 'OPEN_LIVEROOM_INTERACT_WORD']:
+            self.handler._CMD_CALLBACK_DICT[cmd](self.handler, self.client, {
+                'data': {'uname': 'Alice', 'uface': avatar, 'open_id': '1234'},
+            })
+            payload = self.events[-1][1]
+            self.assertEqual(payload['avatarUrl'], avatar)
+            self.assertNotIn('bilibiliUid', payload)
+        self.handler._on_interact_word_v2(self.client, types.SimpleNamespace(
+            msg_type=1, username='Alice', uid=765, face=avatar, timestamp=2345))
+        self.handler._CMD_CALLBACK_DICT['LIKE_INFO_V3_CLICK'](self.handler, self.client, {
+            'data': {'uname': 'Alice', 'uid': 765, 'uinfo': {'base': {'face': avatar}}},
+        })
+        for _, payload, _ in self.events[-2:]:
+            self.assertEqual(payload['avatarUrl'], avatar)
+            self.assertEqual(payload['bilibiliUid'], '765')
+
     def test_diagnostics_counts_events_separately(self):
         with TemporaryDirectory() as directory:
             diagnostics = Diagnostics(Path(directory) / 'status.json')

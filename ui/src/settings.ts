@@ -16,6 +16,7 @@ export function errorText(error: Error | null, locale: Locale) {
 export type EventKey = 'text' | 'enter' | 'follow' | 'like' | 'share' | 'superChat' | 'paidGift' | 'freeGift' | 'member';
 
 type Viewer = {
+  bilibiliUid?: string;
   voice?: string;
   playbackGain?: number;
   spokenName?: string;

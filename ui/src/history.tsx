@@ -1,6 +1,7 @@
 import {useContext, useEffect, useRef, useState} from 'react';
 import {ChevronLeft, ChevronRight, History, MessageSquare, RefreshCw, Search} from 'lucide-react';
 import {LocaleContext, messages} from './i18n';
+import {CopyName} from './copy-name';
 import {Field} from './fields';
 import {errorText, request, type EventKey} from './settings';
 
@@ -140,7 +141,8 @@ export function HistoryPanel() {
         return <div key={entry.id} className="log-row">
           <time dateTime={date.toISOString()}>{localMinute(date).slice(0, 10)} <b>{date.toTimeString().slice(0, 8)}</b></time>
           <span className="log-tag" data-type={entry.type}>{t[entry.type]}</span>
-          <bdi className="log-name">{entry.author || '—'}</bdi>
+          <span className="log-name">{entry.author
+            ? <><bdi>{entry.author}</bdi><CopyName name={entry.author} /></> : '—'}</span>
           <bdi className="log-content">{content}</bdi>
           <span className="log-room">{entry.room ? '#' + entry.room : '—'}</span>
         </div>;

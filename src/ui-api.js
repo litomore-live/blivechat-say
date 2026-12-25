@@ -3,12 +3,13 @@ import {readFileSync, renameSync} from 'node:fs';
 import {readFile, realpath, rm, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {configFileSettings, validateConfig, validateVoices} from './config.js';
+import {configFileSettings, userSettings, validateConfig, validateVoices} from './config.js';
 import {isFishModelId, lookupFishModel} from './fish-audio.js';
 import {previewSpeech} from './speech.js';
 import {createVoiceCatalog} from './voice-selection.js';
 import {openVoiceState, readViewerVoiceState} from './voice-state.js';
-import {historyTypes, readHistory} from './history.js';
+import {accountAvatar, readProfiles, viewerAvatar} from './profiles.js';
+import {historyPath, historyTypes, readHistory} from './history.js';
 import {LocalizedError} from './localized-error.js';
 
 class HttpError extends LocalizedError {
@@ -112,7 +113,7 @@ function withViewerChanges(rules, changes) {
   return {...rules, users};
 }
 
-export function createUiApi(path, {platform = process.platform, list, configured, play, lookupFish = lookupFishModel}) {
+export function createUiApi(path, {platform = process.platform, list, configured, play, lookupFish = lookupFishModel, fetchImage = fetch}) {
   let previewing = false;
   const validate = input => validateConfig(input, platform);
   function withState(operation) {
@@ -141,6 +142,28 @@ export function createUiApi(path, {platform = process.platform, list, configured
     try {
       const url = new URL(request.url, `http://${host}`);
       switch (`${request.method} ${url.pathname}`) {
+        case 'POST /api/viewer-profiles': {
+          const {names} = await body(request);
+          if (!Array.isArray(names) || names.some(name => typeof name !== 'string')) {
+            throw new HttpError(400, 'Invalid viewer names.', '观众昵称无效');
+          }
+          return json(response, 200, readProfiles(historyPath(path), names));
+        }
+        case 'GET /api/viewer-avatar': {
+          const name = url.searchParams.get('name');
+          const uid = url.searchParams.get('uid');
+          let avatar;
+          if (name && uid) {
+            const config = validate(JSON.parse(await readFile(path, 'utf8')));
+            if (userSettings(config, name)?.bilibiliUid === uid) avatar = await accountAvatar(uid, fetchImage);
+          } else if (name) {
+            avatar = await viewerAvatar(historyPath(path), name, fetchImage);
+          }
+          if (!avatar) return response.writeHead(404).end();
+          response.writeHead(200, {'Content-Type': avatar.mime, 'Cache-Control': 'private, max-age=86400',
+            'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin'});
+          return response.end(avatar.image);
+        }
         case 'GET /api/history':
           return json(response, 200, readHistory(path, historyFilters(url.searchParams)));
         case 'GET /api/settings': {

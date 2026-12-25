@@ -62,7 +62,7 @@ class WebFollowTest(unittest.IsolatedAsyncioTestCase):
                 from_command=lambda data: types.SimpleNamespace(**data))),
             _get_reconnect_interval=lambda *args: 1,
         )
-        install(self.chat, lambda *args, event: self.forwarded.append((event, *args)), self.status)
+        install(self.chat, lambda *args, event, **kwargs: self.forwarded.append((event, *args, kwargs)), self.status)
 
     async def test_companion_lifecycle_and_no_duplicate_subscription(self):
         owner = self.chat.OpenLiveClient()
@@ -77,7 +77,7 @@ class WebFollowTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(companion.closed)
         self.assertTrue(owner.closed)
 
-    async def test_only_follows_and_shares_are_forwarded_with_original_owner_context(self):
+    async def test_only_follows_and_shares_are_announced_and_other_events_supplement_profiles(self):
         owner = self.chat.OpenLiveClient()
         await owner.init_room()
         companion = self.instances[0]
@@ -86,13 +86,28 @@ class WebFollowTest(unittest.IsolatedAsyncioTestCase):
         companion.handler.handle(companion, {'cmd': 'LIKE_INFO_V3_UPDATE', 'data': {'click_count': 100}})
         for msg_type in [1, 2, 3, 6]:
             companion.handler.handle(companion, {'cmd': 'INTERACT_WORD_V2', 'data': {
-                'msg_type': msg_type, 'username': '小明', 'uid': 1, 'timestamp': 1234,
+                'msg_type': msg_type, 'username': '小明', 'uid': 1, 'timestamp': 1234, 'face': 'face.jpg',
             }})
-        self.assertEqual(self.forwarded, [('follow', owner, '小明', 1, 1234), ('share', owner, '小明', 1, 1234)])
+        self.assertEqual(self.forwarded[0], ('profile', owner, '小明', 1, 0, {'avatar': None, 'web': True}))
+        self.assertEqual(self.forwarded[1:], [
+            (event, owner, '小明', 1, 1234, {'avatar': 'face.jpg', 'web': True})
+            for event in ['profile', 'follow', 'share']
+        ])
         companion.handler.handle(companion, {'cmd': '_HEARTBEAT'})
         self.assertIn((123, 'connected'), self.status.states)
         companion.handler.on_client_stopped(companion, ValueError('test'))
         self.assertIn((123, 'failed:ValueError'), self.status.states)
+        await owner.close()
+
+    async def test_web_chat_supplements_profile_without_announcing_another_chat(self):
+        owner = self.chat.OpenLiveClient()
+        await owner.init_room()
+        self.chat.dm_web_models.DanmakuMessage = types.SimpleNamespace(
+            from_command=lambda info: types.SimpleNamespace(**info))
+        info = {'uname': '小明', 'uid': 123, 'face': 'avatar.jpg', 'is_mirror': False, 'timestamp': 100000}
+        for message in [info, {**info, 'uid': 0}, {**info, 'is_mirror': True}]:
+            self.instances[0].handler.handle(None, {'cmd': 'DANMU_MSG', 'info': message})
+        self.assertEqual(self.forwarded, [('profile', owner, '小明', 123, 100, {'avatar': 'avatar.jpg', 'web': True})])
         await owner.close()
 
     async def test_failed_identity_init_does_not_start_extra_connection(self):

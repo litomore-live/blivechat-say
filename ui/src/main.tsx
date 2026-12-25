@@ -220,7 +220,7 @@ function App() {
         {page === 'events' && <EventsPanel draft={draft} change={change} />}
         {page === 'rules' && <RulesPanel draft={draft} change={change} />}
         <div className="viewer-page" hidden={page !== 'viewers'}>
-          <ViewersPanel draft={draft} change={change} voices={voices} baseline={baseline} platform={snapshot.platform}
+          <ViewersPanel visible={page === 'viewers'} draft={draft} change={change} voices={voices} baseline={baseline} platform={snapshot.platform}
             viewerState={viewerState} viewerError={viewerError ? t.viewerError : ''} />
         </div>
       </fieldset></LocaleContext>}

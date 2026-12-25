@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {setTimeout} from 'node:timers/promises';
+import {accountAvatar, avatarUrl} from '../src/profiles.js';
 import {openHistory} from '../src/history.js';
 import {Command} from '../src/messages.js';
 import {createUiApi} from '../src/ui-api.js';
@@ -33,7 +34,7 @@ async function setup(t, input, options = {}) {
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/api/`;
-  return {path, api: async (endpoint, method = 'GET', data) => {
+  return {path, base, api: async (endpoint, method = 'GET', data) => {
     const response = await fetch(base + endpoint, {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
     return {status: response.status, data: await response.json()};
   }};
@@ -273,4 +274,80 @@ test('history pagination is stable with simultaneous messages and new arrivals',
   const {data: next} = await api(`history?type=superChat&beforeTime=${last.time}&beforeId=${last.id}`);
   assert.equal(next.more, false);
   assert.deepEqual(next.entries.map(entry => entry.id), [2, 1]);
+});
+
+test('viewer profiles preserve public UIDs, ignore synthetic events, and cache only approved avatar images', async t => {
+  const requests = [];
+  const {path, api, base} = await setup(t, {events: {enter: false}, roomIds: [42]}, {
+    fetchImage: async (url, options) => {
+      assert.equal(options.redirect, 'error');
+      requests.push(url);
+      return new Response('picture', {headers: {'Content-Type': 'image/jpeg'}});
+    },
+  });
+  const names = ['Alice', 'Bob', '1234', 'Invalid', '__proto__'];
+  const profiles = async () => (await api('viewer-profiles', 'POST', {names})).data;
+  assert.deepEqual(await profiles(), {});
+  const config = await loadConfig(path);
+  const history = openHistory(path);
+  const extra = {roomId: 42, roomKey: {type: 2, value: 'private'}};
+  const avatar = '//i0.hdslb.com/bfs/face/avatar.jpg';
+  const enter = {cmd: Command.ENTER, data: {authorName: 'Alice', uid: '1234', avatarUrl: avatar}, extra};
+  history.message(enter, config);
+  assert.deepEqual((await profiles()).Alice, {avatar: 'https:' + avatar, uid: null});
+  const before = (await api('history')).data;
+  const profile = {cmd: Command.PROFILE, data: {authorName: 'Alice', bilibiliUid: '987654321012345678'}, extra};
+  history.message({...profile, extra: {...extra, roomId: 55}}, config);
+  history.message({...profile, extra: {...extra, isFromPlugin: true}}, config);
+  assert.equal((await profiles()).Alice.uid, null);
+  history.message(profile, config);
+  assert.deepEqual((await api('history')).data, before);
+  const data = [avatar, 1, 'Bob', 0, 'Hi', 0, false, 1, false, true, 0, 'id', '', 0, {}, 0, '1234'];
+  for (const author of ['Bob', '1234', '__proto__']) {
+    data[2] = author;
+    history.message({cmd: Command.TEXT, extra: {roomId: 42, roomKey: {type: 1}}, data}, config);
+  }
+  history.message({cmd: Command.LIKE, data: {authorName: 'Invalid', avatarUrl: 'https://example.org/photo.jpg'}, extra}, config);
+  const viewers = await profiles();
+  assert.equal(viewers.Alice.uid, '987654321012345678');
+  assert.equal(viewers.Bob.uid, '1234');
+  assert.equal(viewers.__proto__.uid, '1234');
+  assert.equal(viewers['1234'].uid, null);
+  assert.equal(viewers.Invalid, undefined);
+  assert.equal((await fetch(base + 'viewer-avatar?name=Invalid')).status, 404);
+  assert.equal((await fetch(base + 'viewer-avatar?name=Alice&uid=987')).status, 404);
+  assert.deepEqual(requests, []);
+  const picture = () => fetch(base + 'viewer-avatar?name=Alice');
+  assert.equal(await (await picture()).text(), 'picture');
+  history.close();
+  assert.equal((await picture()).headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(requests, ['https:' + avatar]);
+  const next = openHistory(path);
+  t.after(() => next.close());
+  next.message({...enter, data: {...enter.data, avatarUrl: avatar.replace('avatar', 'new')}}, config);
+  assert.equal(await (await picture()).text(), 'picture');
+  assert.equal(requests[1], 'https://i0.hdslb.com/bfs/face/new.jpg');
+  assert.equal((await profiles()).Alice.uid, viewers.Alice.uid);
+});
+
+test('recognizes only avatar CDN paths and gets a manually bound profile through the local host', async t => {
+  for (const invalid of ['//cravatar.cn/avatar/123', '//i0.hdslb.com.evil.com/bfs/face/file.png',
+    'http://127.0.0.1/file.jpg', '//i0.hdslb.com/bfs/face/../test.png', 'javascript:alert(0)']) {
+    assert.equal(avatarUrl(invalid), null);
+  }
+  const {api} = await setup(t, {users: {Alice: {}}});
+  const {data} = await api('settings');
+  data.config.users.Alice.bilibiliUid = '../invalid';
+  assert.equal((await api('settings', 'PUT', data)).status, 400);
+  data.config.users.Alice.bilibiliUid = '12345';
+  assert.equal((await api('settings', 'PUT', data)).status, 200);
+  assert.equal((await api('settings')).data.config.users.Alice.bilibiliUid, '12345');
+  const urls = [];
+  const result = await accountAvatar('12345', async url => {
+    urls.push(url);
+    return urls.length === 1 ? Response.json({avatarUrl: '//i1.hdslb.com/bfs/face/face.png@100w'})
+      : new Response('photo', {headers: {'Content-Type': 'image/png'}});
+  }, '12450');
+  assert.deepEqual(urls, ['http://127.0.0.1:12450/api/avatar_url?uid=12345', 'https://i1.hdslb.com/bfs/face/face.png']);
+  assert.equal(result.image.toString(), 'photo');
 });

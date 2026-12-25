@@ -1,19 +1,68 @@
 import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent} from 'react';
-import {ArrowLeft, Headphones, LocateFixed, LockKeyhole, Plus, Search, Trash2, VolumeX, X} from 'lucide-react';
+import {ArrowLeft, ExternalLink, Headphones, LocateFixed, LockKeyhole, Plus, Search, Trash2, VolumeX, X} from 'lucide-react';
+import {CopyName} from './copy-name';
 import {Avatar, PixelIcon} from './pixels';
 import {useMessages} from './i18n';
 import {displayVoice, Field, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
 import {PreviewForm, usePreview, type PanelProps} from './panels';
-import type {Draft, Snapshot, ViewerDraft, ViewerVoiceState} from './settings';
+import {request, type Draft, type Snapshot, type ViewerDraft, type ViewerVoiceState} from './settings';
 import {editViewerVoice, filters, filterViewers, viewerList, type Filter, type Viewer} from './viewer-list';
 
 type Props = PanelProps & {
+  visible: boolean;
   baseline: Draft;
   voices: VoiceOptions;
   platform: Snapshot['platform'];
   viewerState: ViewerVoiceState | null;
   viewerError: string;
 };
+
+type Profile = {uid: string | null; avatar: string | null};
+const validUid = /^[1-9]\d{0,19}$/u;
+
+function useProfiles(viewers: Viewer[], visible: boolean) {
+  const [profiles, setProfiles] = useState(new Map<string, Profile>());
+  const names = JSON.stringify(viewers.map(row => row.name));
+  useEffect(() => {
+    if (!visible || names === '[]') return;
+    let stopped = false;
+    let timer: number;
+    async function load() {
+      try {
+        const result = await request<Record<string, Profile>>('viewer-profiles', 'POST', {names: JSON.parse(names)});
+        if (!stopped) setProfiles(new Map(Object.entries(result)));
+      } catch {
+        // Keep the last successful lookup when the plugin is reconnecting.
+      } finally {
+        if (!stopped) timer = window.setTimeout(load, 5000);
+      }
+    }
+    void load();
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [names, visible]);
+  return profiles;
+}
+
+function pictureSource(row: Viewer, profile?: Profile) {
+  const manual = row.saved?.bilibiliUid;
+  if (manual && (!profile?.avatar || (profile.uid && profile.uid !== manual))) {
+    return '/api/viewer-avatar?' + new URLSearchParams({name: row.name, uid: manual});
+  }
+  return profile?.avatar ? '/api/viewer-avatar?' + new URLSearchParams({name: row.name, v: profile.avatar}) : '';
+}
+
+function ViewerAvatar({name, uid, src}: {name: string; uid?: string | null; src: string}) {
+  const t = useMessages();
+  const [failed, setFailed] = useState('');
+  const picture = src && failed !== src
+    ? <img className="viewer-avatar" src={src} loading="lazy" alt="" onError={() => setFailed(src)} />
+    : <Avatar name={name} />;
+  if (!uid || !validUid.test(uid)) return picture;
+  return <a className="viewer-profile" href={`https://space.bilibili.com/${uid}`} target="_blank" rel="noopener noreferrer"
+    title={t.profileLink(name)} aria-label={t.profileLink(name)}>
+    {picture}<ExternalLink size={13} aria-hidden="true" />
+  </a>;
+}
 
 export function ViewersPanel(props: Props) {
   const t = useMessages();
@@ -29,6 +78,7 @@ export function ViewersPanel(props: Props) {
   const locating = useRef(false);
   const viewers = useMemo(() => viewerList(draft, baseline, viewerState, voice => displayVoice(voice, voices, t.systemVoice)),
     [draft, baseline, viewerState, voices, t]);
+  const profiles = useProfiles(viewers, props.visible);
   const visible = filterViewers(viewers, filter, query);
   const active = viewers.find(row => row.name === selected) ?? viewers[0];
   const name = active?.name ?? '';
@@ -86,8 +136,8 @@ export function ViewersPanel(props: Props) {
 
   function navigate(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing || adding || !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
-    const buttons = Array.from(list.current?.querySelectorAll('button') ?? []);
-    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? []);
+    const index = buttons.findIndex(button => button.parentElement?.contains(event.target as Node));
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const next = event.key === 'ArrowDown' ? buttons[index + 1] : index < 0 ? buttons.at(-1) : buttons[index - 1];
@@ -124,6 +174,7 @@ export function ViewersPanel(props: Props) {
       </div>
       <ul className="viewer-list" ref={list}>
         {visible.map(row => <ViewerRow key={row.name} name={row.name} selected={row === active} changed={row.changed}
+          uid={row.user?.bilibiliUid ?? profiles.get(row.name)?.uid} src={pictureSource(row, profiles.get(row.name))}
           voice={row.voiceName} locked={Boolean(row.user?.voice)} choose={choose}
           muted={row.ignoreAll ? t.ignored : row.ignoreEnter ? t.ignoreEntry : row.user?.playbackGain === 0 ? t.muted : ''} />)}
         {!visible.length && <li className="list-empty">
@@ -137,7 +188,7 @@ export function ViewersPanel(props: Props) {
     </section>
     <section className="viewer-editor" aria-label={t.viewerSettings}>
       <button type="button" ref={back} className="text-button viewer-back" onClick={() => setDetail(false)}><ArrowLeft size={16} />{t.back}</button>
-      {active ? <ViewerEditor key={name} {...props} row={active} locate={locate} /> :
+      {active ? <ViewerEditor profile={profiles.get(name)} key={name} {...props} row={active} locate={locate} /> :
         <div className="viewer-empty">
           <h2>{t.viewerSettings}</h2>
           <p>{t.emptyViewer}</p>
@@ -147,24 +198,26 @@ export function ViewersPanel(props: Props) {
   </div>;
 }
 
-const ViewerRow = memo(function ViewerRow({name, selected, changed, voice, locked, muted, choose}: {
+const ViewerRow = memo(function ViewerRow({name, selected, changed, voice, locked, muted, choose, uid, src}: {
+  uid?: string | null; src: string;
   name: string; selected: boolean; changed: boolean; voice: string; locked: boolean; muted: string; choose: (name: string) => void;
 }) {
   const t = useMessages();
-  return <li>
-    <button type="button" aria-pressed={selected} onClick={() => choose(name)} title={`${name} · ${voice}`}>
-      <Avatar name={name} />
-      <span className="row-name">{name}</span>
-      {changed && <span className="status-dot dirty" aria-label={t.unsaved} role="img" />}
-      <span className={muted ? 'row-voice muted' : 'row-voice'}>
-        {muted ? <VolumeX size={14} /> : locked && <LockKeyhole size={13} aria-label={t.locked} />}
-        <span>{muted || voice}</span>
-      </span>
+  return <li className="viewer-row">
+    <ViewerAvatar name={name} uid={uid} src={src} />
+    <button className="row-name" type="button" aria-pressed={selected} onClick={() => choose(name)} title={`${name} · ${voice}`}>
+      {name}
     </button>
+    <CopyName name={name} />
+    {changed && <span className="status-dot dirty" aria-label={t.unsaved} role="img" />}
+    <span className={muted ? 'row-voice muted' : 'row-voice'}>
+      {muted ? <VolumeX size={14} /> : locked && <LockKeyhole size={13} aria-label={t.locked} />}
+      <span>{muted || voice}</span>
+    </span>
   </li>;
 });
 
-function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewerError, platform, locate}: Props & {row: Viewer; locate: () => void}) {
+function ViewerEditor({row, profile, draft, baseline, voices, change, viewerState, viewerError, platform, locate}: Props & {row: Viewer; profile?: Profile; locate: () => void}) {
   const t = useMessages();
   const {name, user, saved, live, personalVoice, ignoreAll, ignoreEnter} = row;
   const preview = usePreview(draft, {name, voice: row.voice, playbackGain: user?.playbackGain});
@@ -196,15 +249,30 @@ function ViewerEditor({row, draft, baseline, voices, change, viewerState, viewer
 
   return <>
     <header className="viewer-heading">
-      <Avatar name={name} />
+      <ViewerAvatar name={name} uid={user?.bilibiliUid ?? profile?.uid} src={pictureSource(row, profile)} />
       <div className="viewer-identity" aria-live="polite">
-        <h2>{name}{row.changed && <small>{saved && !user ? t.pendingRemoval : t.unsaved}</small>}</h2>
+        <div className="viewer-title">
+          <h2>{name}</h2><CopyName name={name} />
+          {row.changed && <small>{saved && !user ? t.pendingRemoval : t.unsaved}</small>}
+        </div>
         <div className="hint">{t.currentVoice(current, Boolean(saved?.voice))}
           <span>{t.today(viewerState ? `${live?.usedToday ?? 0} / ${limit}` : waiting)}</span></div>
       </div>
       <button type="button" className="text-button locate" onClick={locate}><LocateFixed size={16} />{t.locate}</button>
     </header>
     <div className="viewer-fields">
+      <details className="profile-settings">
+        <summary>{t.profileSettings} <span>{user?.bilibiliUid || profile?.uid ? `UID ${user?.bilibiliUid || profile?.uid}` : t.profileUnknown}</span></summary>
+        <Field label={t.profileUid} hint={t.profileHint}>
+          <input type="text" value={user?.bilibiliUid ?? ''} placeholder={profile?.uid || 'https://space.bilibili.com/…'}
+            onChange={event => {
+              const value = event.target.value.trim();
+              const match = /^https?:\/\/space\.bilibili\.com\/(\d+)(?:[/?#].*)?$/iu.exec(value);
+              update({bilibiliUid: match?.[1] ?? (value || undefined)});
+            }} />
+        </Field>
+        {user?.bilibiliUid && !validUid.test(user.bilibiliUid) && <p className="field-error" role="alert">{t.profileInvalid}</p>}
+      </details>
       <section>
         <h3><PixelIcon name="voice" />{t.voiceVolume}</h3>
         <div className="field-grid">

@@ -142,7 +142,11 @@ export function validateConfig(input, platform = process.platform) {
       if (key === 'replacements') validateReplacements(value, path);
       else if (key === 'playbackGain') validatePlaybackGain(value, path);
       else if (key === 'dailyVoiceChangeLimit') validateVoiceLimit(value, path);
-      else if (key === 'chatBodyOnly') {
+      else if (key === 'bilibiliUid') {
+        if (typeof value !== 'string' || !/^[1-9]\d{0,19}$/u.test(value)) {
+          throw new LocalizedError('Enter a valid numeric Bilibili UID.', '请输入有效的 B 站数字 UID');
+        }
+      } else if (key === 'chatBodyOnly') {
         if (typeof value !== 'boolean') throw new LocalizedError(`${path} must be a boolean.`, `${path} 必须是布尔值`);
       } else if (key === 'voiceChangeUsage') {
         if (!isObject(value) || typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value.date)

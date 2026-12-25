@@ -198,13 +198,24 @@ textarea { min-height: 105px; resize: vertical; }
 .viewer-filters button[aria-pressed=true] { background: var(--accent); color: white; font-weight: 650; }
 .viewer-list, .viewer-fields { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ceb5ed transparent; }
 .viewer-list { padding: 8px 10px; }
-.viewer-list button:not(.text-button) {
-  display: flex; width: 100%; align-items: center; padding: 6px 10px; gap: 10px; min-height: 50px;
-  background: transparent; text-align: left; border: 2px solid transparent; border-radius: 6px;
+.viewer-row {
+  position: relative; display: flex; align-items: center; padding: 6px 10px; gap: 8px; min-height: 50px;
+  border: 2px solid transparent; border-radius: 6px;
 }
-.viewer-list button:hover { background: #f7f2ff; }
-.viewer-list button[aria-pressed=true] { background: #ffebf8; border-color: var(--ink); font-weight: 700; box-shadow: 2px 2px var(--pink); }
-.viewer-list button:focus-visible { outline-offset: -2px; }
+.viewer-row:hover { background: #f7f2ff; }
+.viewer-row:has([aria-pressed=true]) { background: #ffebf8; border-color: var(--ink); font-weight: 700; box-shadow: 2px 2px var(--pink); }
+.viewer-row:has(.row-name:focus-visible) { outline: 3px solid var(--purple); outline-offset: -2px; }
+.row-name { min-width: 0; text-align: left; padding: 0; background: none; border: none; outline: none; }
+/* The name selects the whole row. Other controls sit above that click target. */
+.row-name::after { content: ""; position: absolute; inset: 0; }
+.viewer-row .viewer-profile { z-index: 1; }
+.copy-name {
+  position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none;
+  border: none; border-radius: 5px; padding: 0; color: var(--muted); background: transparent;
+}
+.viewer-row .copy-name { margin-left: -6px; }
+.copy-name:hover, .copy-name:focus-visible { background: #eee3ff; color: var(--accent); }
+.copy-name:has([role=status]:not(:empty)) { background: #c9faf0; color: #0f615c; }
 .viewer-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; flex: none; color: var(--ink); }
 .viewer-avatar svg { width: 70%; }
 .row-name, .row-voice span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -226,8 +237,10 @@ textarea { min-height: 105px; resize: vertical; }
 .viewer-heading::before { position: absolute; right: 0; bottom: 0; opacity: .55; }
 .viewer-heading .viewer-avatar { width: 48px; height: 48px; border: var(--outline); box-shadow: var(--shadow); }
 .viewer-identity { min-width: 0; overflow-wrap: anywhere; max-height: 105px; overflow: auto; }
-.viewer-identity h2 { font-size: 20px; margin-bottom: 4px; }
-.viewer-identity h2 small { display: inline-block; font-size: 12px; font-weight: 600; margin-left: 10px; color: #924215; }
+.viewer-title, .log-name { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.viewer-title { margin-bottom: 4px; }
+.viewer-identity h2 { font-size: 20px; min-width: 0; }
+.viewer-title small { display: inline-block; font-size: 12px; font-weight: 600; margin-left: 10px; color: #924215; }
 .viewer-identity .hint span { display: inline-block; margin-left: 18px; }
 .locate { margin-left: auto; flex: none; color: var(--ink); }
 .viewer-fields { padding: 0 var(--inset) 18px; }
@@ -413,6 +426,7 @@ textarea { min-height: 105px; resize: vertical; }
 .log-row time, .log-room { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
 .log-row time b { margin-left: 4px; color: var(--ink); font-weight: 550; }
 .log-name { font-weight: 650; }
+.log-name bdi { min-width: 0; }
 .log-content { white-space: pre-wrap; }
 .log-tag { background: #eee6ff; color: #5b2f9d; font-size: 12px; font-weight: 650; padding: 2px 8px; border-radius: 4px; justify-self: start; }
 .log-tag[data-type=text] { color: #0f615c; background: #c9faf0; }
@@ -441,3 +455,15 @@ textarea { min-height: 105px; resize: vertical; }
   .log-pages { gap: 10px; }
   .log-pages .button { padding-inline: 6px; }
 }
+
+/* Keep the profile link separate from the viewer selection button. */
+.viewer-profile { position: relative; display: block; flex: none; border-radius: 6px; }
+.viewer-profile > svg {
+  position: absolute; right: -4px; bottom: -3px; color: var(--accent);
+  background: white; padding: 1px; border-radius: 3px; box-shadow: 0 0 0 1px #cdb7ee;
+}
+.viewer-profile:hover .viewer-avatar { outline: 2px solid var(--purple); }
+img.viewer-avatar { display: block; object-fit: cover; }
+.viewer-fields > .profile-settings { padding-block: 12px; }
+.profile-settings summary span { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.profile-settings .field { margin-top: 12px; }

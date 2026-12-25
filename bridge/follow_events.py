@@ -13,7 +13,9 @@ FOLLOW_COMMAND = 'BLIVECHAT_SAY_FOLLOW'
 ENTER_COMMAND = 'BLIVECHAT_SAY_ENTER'
 LIKE_COMMAND = 'BLIVECHAT_SAY_LIKE'
 SHARE_COMMAND = 'BLIVECHAT_SAY_SHARE'
-EVENT_COMMANDS = {'follow': FOLLOW_COMMAND, 'enter': ENTER_COMMAND, 'like': LIKE_COMMAND, 'share': SHARE_COMMAND}
+PROFILE_COMMAND = 'BLIVECHAT_SAY_PROFILE'
+EVENT_COMMANDS = {'follow': FOLLOW_COMMAND, 'enter': ENTER_COMMAND, 'like': LIKE_COMMAND, 'share': SHARE_COMMAND,
+                  'profile': PROFILE_COMMAND}
 WEB_FALLBACK_EVENTS = {2: 'follow', 3: 'share'}
 WEB_INTERACTIONS = {1: 'enter', **WEB_FALLBACK_EVENTS}
 logger = logging.getLogger('blivechat-say.follow')
@@ -26,7 +28,7 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
 
     seen = OrderedDict()
 
-    def forward(client, author, uid, timestamp, msg_id='', event='follow'):
+    def forward(client, author, uid, timestamp, msg_id='', event='follow', *, avatar='', web=False):
         if not isinstance(author, str) or not author.strip():
             return
         extra = chat.make_plugin_msg_extra_from_live_client(client)
@@ -40,10 +42,22 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
             return
         if msg_id or timestamp:
             seen[event_key] = current
-        broadcast(EVENT_COMMANDS[event], {
+        payload = {
             'authorName': author.strip(), 'uid': str(uid or ''),
             'timestamp': timestamp, 'id': str(msg_id or ''),
-        }, extra)
+        }
+        if isinstance(avatar, str) and avatar:
+            payload['avatarUrl'] = avatar
+        # The supplementary web feed shares the identity-code room's context.
+        # Only its public numeric UID can be used in a profile URL.
+        public_id = str(uid or '')
+        if web and public_id.isascii() and public_id.isdecimal() and not public_id.startswith('0'):
+            payload['bilibiliUid'] = public_id
+        if event == 'profile' and 'bilibiliUid' not in payload and 'avatarUrl' not in payload:
+            return
+        broadcast(EVENT_COMMANDS[event], payload, extra)
+        if event == 'profile':
+            return
         logger.info('%s event forwarded to speech plugin: room=%s', event.capitalize(), client.room_id)
         if diagnostics:
             diagnostics.forwarded(event)
@@ -55,7 +69,8 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
         previous_interact(self, client, message)
         event = WEB_INTERACTIONS.get(message.msg_type)
         if event:
-            forward(client, message.username, message.uid, message.timestamp, event=event)
+            forward(client, message.username, message.uid, message.timestamp, event=event,
+                    avatar=getattr(message, 'face', ''), web=True)
 
     handler_cls._on_interact_word_v2 = on_interact
     # blivedm caches whether an inherited callback is a no-op.
@@ -70,7 +85,8 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
         if not isinstance(data, dict):
             return
         # This command specifically means follow; room-entry and likes use other commands.
-        forward(client, data.get('uname'), data.get('open_id'), data.get('timestamp', 0), data.get('msg_id', ''))
+        forward(client, data.get('uname'), data.get('open_id'), data.get('timestamp', 0), data.get('msg_id', ''),
+                avatar=data.get('uface'))
 
     callbacks['OPEN_LIVEROOM_INTERACT_WORD'] = on_open_follow
     previous_open_enter = callbacks.get('LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER')
@@ -82,7 +98,7 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
         if not isinstance(data, dict):
             return
         forward(client, data.get('uname'), data.get('open_id') or data.get('union_id'),
-                data.get('timestamp', 0), data.get('msg_id', ''), event='enter')
+                data.get('timestamp', 0), data.get('msg_id', ''), event='enter', avatar=data.get('uface'))
 
     callbacks['LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER'] = on_open_enter
 
@@ -94,8 +110,10 @@ def install(chat, broadcast, now=time.monotonic, diagnostics=None):
             if not isinstance(data, dict):
                 return
             uid = (data.get('open_id') or data.get('union_id')) if open_platform else data.get('uid')
+            base = ((data.get('uinfo') or {}).get('base') or {}) if isinstance(data.get('uinfo'), dict) else {}
+            avatar = data.get('uface') if open_platform else data.get('face') or (base.get('face') if isinstance(base, dict) else '')
             forward(client, data.get('uname'), uid, data.get('timestamp', 0),
-                    data.get('msg_id', ''), event='like')
+                    data.get('msg_id', ''), event='like', avatar=avatar, web=not open_platform)
         return on_like
 
     # Only the primary connection handles likes.

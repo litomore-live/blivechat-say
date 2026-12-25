@@ -1,9 +1,10 @@
 import {closeSync, openSync, realpathSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {readEvent} from './messages.js';
+import {Command, readEvent} from './messages.js';
+import {profileWriter} from './profiles.js';
 
 // Keep frequent writes out of the voice database. Its data_version triggers settings reloads.
-function historyPath(path) {
+export function historyPath(path) {
   return realpathSync(path).replace(/\.json$/iu, '') + '.history.sqlite3';
 }
 
@@ -13,6 +14,7 @@ const pageSize = 50;
 export function openHistory(path, warn = console.warn) {
   let db;
   let insert;
+  let saveProfile;
   try {
     const file = historyPath(path);
     closeSync(openSync(file, 'a', 0o600));
@@ -27,6 +29,7 @@ export function openHistory(path, warn = console.warn) {
       CREATE INDEX IF NOT EXISTS history_time ON history(time);
       CREATE INDEX IF NOT EXISTS history_type_time ON history(type, time);
     `);
+    saveProfile = profileWriter(db);
     insert = db.prepare('INSERT INTO history (time, type, room, author, content) VALUES (?, ?, ?, ?, ?)');
   } catch (error) {
     db?.close();
@@ -45,6 +48,12 @@ export function openHistory(path, warn = console.warn) {
   return {
     system(code) { write(Date.now(), 'system', null, '', code); },
     message(message, config) {
+      if (message?.cmd === Command.PROFILE) {
+        const {data, extra} = message;
+        if (extra?.isFromPlugin || (config.roomIds.length && !config.roomIds.includes(extra?.roomId))) return;
+        if (typeof data?.authorName === 'string' && data.authorName.trim()) saveProfile(data.authorName, message);
+        return;
+      }
       const incoming = readEvent(message, config);
       if (!incoming || typeof incoming.author !== 'string' || !incoming.author.trim()) return;
       const {event, author} = incoming;
@@ -62,6 +71,7 @@ export function openHistory(path, warn = console.warn) {
         content = `¥${data.price} · ${content}`;
       }
       write(time, event, Number.isSafeInteger(extra?.roomId) ? extra.roomId : null, author, content);
+      saveProfile(author, message);
     },
     close() { db.close(); },
   };

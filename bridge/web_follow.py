@@ -29,9 +29,21 @@ def install(chat, forward, diagnostics=None):
                     diagnostics.listener(self.owner.room_id, 'connected')
             if name == 'INTERACT_WORD_V2':
                 message = chat.dm_web_models.InteractWordV2Message.from_command(command['data'])
-                event = WEB_FALLBACK_EVENTS.get(message.msg_type)
+                # The main connection already announces entries. Only supplement profile data.
+                event = 'profile' if message.msg_type == 1 else WEB_FALLBACK_EVENTS.get(message.msg_type)
                 if event:
-                    forward(self.owner, message.username, message.uid, message.timestamp, event=event)
+                    forward(self.owner, message.username, message.uid, message.timestamp, event=event,
+                            avatar=getattr(message, 'face', ''), web=True)
+            elif name == 'DANMU_MSG' and command.get('info'):
+                message = chat.dm_web_models.DanmakuMessage.from_command(command['info'])
+                if not message.is_mirror and message.uid:
+                    forward(self.owner, message.uname, message.uid, message.timestamp // 1000,
+                            event='profile', avatar=message.face, web=True)
+            elif name == 'LIKE_INFO_V3_CLICK':
+                data = command.get('data')
+                if isinstance(data, dict):
+                    forward(self.owner, data.get('uname'), data.get('uid'), data.get('timestamp', 0),
+                            event='profile', avatar=data.get('face'), web=True)
 
         def on_client_stopped(self, client, exception):
             state = f'failed:{type(exception).__name__}' if exception else 'stopped'
