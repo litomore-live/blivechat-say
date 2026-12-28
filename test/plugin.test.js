@@ -46,6 +46,21 @@ test('sends a mixed-language announcement in one request to the free Fish Audio 
   assert.equal(request.mock.callCount(), 1);
 });
 
+test('disabled Fish uses the exact global voice, including explicit overrides and mixed announcements', async () => {
+  const catalog = createVoiceCatalog([{name: 'local', languageCode: 'zh_CN'}, {name: 'English', languageCode: 'en_US'}]);
+  for (const [voice, expected] of [['local', 'local'], ['edge:en', 'edge:en'], ['fish:default', undefined], ['', undefined]]) {
+    const config = validateConfig({fishAudioEnabled: false, default: {voice, playbackGains: {fish: 0}},
+      users: {Alice: {voice: 'fish:default'}, Bob: {voice: 'English'}}});
+    const calls = [];
+    const context = {config, catalog, say: (text, options) => calls.push([text, options.voice]),
+      sayFish: () => assert.fail('Disabled Fish must not be called')};
+    await speakAnnouncement({author: 'Alice', text: '名字 hello', prefixPart: {text: '名字', language: 'zh'}, language: 'en'}, context);
+    await speakAnnouncement({author: 'Bob', text: 'override', voice: 'fish:default'}, context);
+    await speakAnnouncement({author: 'Bob', text: 'hello', language: 'en'}, context);
+    assert.deepEqual(calls, [['名字 hello', expected], ['override', expected], ['hello', 'English']]);
+  }
+});
+
 test('uses the final voice source to choose its macOS playback gain', async t => {
   const edgeVoice = 'edge:zh-CN-XiaoxiaoNeural';
   const config = validateConfig({

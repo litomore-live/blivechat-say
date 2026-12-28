@@ -12,6 +12,8 @@
   "ignoredEnterUsers": [],
   "maxQueueSize": 5,
   "maxAgeSeconds": 30,
+  "fishAudioEnabled": true,
+  "fishAudioTimeoutSeconds": 60,
   "maxLength": 120,
   "roomIds": [],
   "ownerRoomId": null,

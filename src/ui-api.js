@@ -4,7 +4,7 @@ import {readFile, realpath, rm, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {configFileSettings, userSettings, validateConfig, validateVoices} from './config.js';
-import {isFishModelId, lookupFishModel} from './fish-audio.js';
+import {isFishModelId, lookupFishModel, speakFishAudio} from './fish-audio.js';
 import {previewSpeech} from './speech.js';
 import {createVoiceCatalog} from './voice-selection.js';
 import {openVoiceState, readViewerVoiceState} from './voice-state.js';
@@ -115,7 +115,19 @@ function withViewerChanges(rules, changes) {
 
 export function createUiApi(path, {platform = process.platform, list, configured, play, lookupFish = lookupFishModel, fetchImage = fetch}) {
   let previewing = false;
+  let fishRequests = new AbortController();
   const validate = input => validateConfig(input, platform);
+  const fishDisabled = () => new HttpError(409, 'Fish Audio is turned off.', 'Fish Audio 已关闭');
+  const fishEnabled = async () => validate(JSON.parse(await readFile(path, 'utf8'))).fishAudioEnabled;
+  const audioConflict = () => new HttpError(409, 'The library or volume changed elsewhere. Reload before saving.', '音色库或播放音量已在别处修改。请重新载入后再保存。');
+  function validateAudio(input) {
+    if (input?.fishAudioVoices === undefined || input.playbackGains === undefined) {
+      throw new HttpError(400, 'Missing voice library or playback volume settings.', '缺少音色库或播放音量设置');
+    }
+    const {fishAudioVoices, playbackGains, revision} = input;
+    const config = validate({fishAudioVoices, default: {playbackGains}});
+    return {fishAudioVoices: config.fishAudioVoices, playbackGains: config.default.playbackGains, revision};
+  }
   function withState(operation) {
     const state = openVoiceState(path);
     try { return operation(state); }
@@ -183,42 +195,56 @@ export function createUiApi(path, {platform = process.platform, list, configured
         case 'GET /api/fish-model': {
           const id = url.searchParams.get('id');
           if (!id || !isFishModelId(id)) throw new HttpError(400, 'Enter a 32-digit hexadecimal Model ID.', '请输入 32 位十六进制 Model ID');
-          return json(response, 200, {title: await lookupFish(id.toLowerCase())});
+          const {signal} = fishRequests;
+          if (!await fishEnabled()) throw fishDisabled();
+          return json(response, 200, {title: await lookupFish(id.toLowerCase(), signal)});
+        }
+        case 'PUT /api/fish-audio': {
+          const {enabled, revision} = await body(request);
+          const contents = await readFile(path, 'utf8');
+          checkRevision(contents, revision);
+          // Save only the switch, leaving other console edits and legacy settings alone.
+          const updated = {...JSON.parse(contents), fishAudioEnabled: enabled};
+          validate(updated);
+          const saved = await saveConfig(path, updated, revision, commit => commit());
+          if (!enabled) {
+            fishRequests.abort(fishDisabled());
+            fishRequests = new AbortController();
+          }
+          return json(response, 200, {revision: saved});
         }
         case 'PUT /api/settings': {
-          const {config: input, revision, voiceChanges = {}} = await body(request);
+          const {config: input, revision, voiceChanges = {}, audio: audioInput} = await body(request);
           const contents = await readFile(path, 'utf8');
           checkRevision(contents, revision);
           const stored = JSON.parse(contents);
           const config = validate(input);
           const fileSettings = configFileSettings(config, stored);
           const rules = validate(fileSettings);
-          const effective = withViewerChanges(withState(state => state.withAudioSettings(rules)), voiceChanges);
-          validateVoices(effective, createVoiceCatalog(await configured(effective)));
-          const hasChanges = Object.keys(voiceChanges).length > 0;
-          const onlyVoices = hasChanges && isDeepStrictEqual(rules, validate(stored));
-          const saved = await saveConfig(path, onlyVoices ? null : fileSettings, revision, saveRules => {
-            if (!hasChanges) return saveRules();
-            // Keep the revision check and file replacement inside the SQLite write transaction.
-            if (!withState(state => state.saveViewerVoices(rules, voiceChanges, saveRules))) {
+          const audio = audioInput === undefined ? undefined : validateAudio(audioInput);
+          const effective = withViewerChanges(withState(state => state.withAudioSettings(rules, audio)), voiceChanges);
+          const changedViewers = Object.keys(voiceChanges).length > 0;
+          const changedFile = !isDeepStrictEqual(rules, validate(stored));
+          if (changedFile || changedViewers) {
+            validateVoices(effective, createVoiceCatalog(await configured(effective)));
+          }
+          const saved = await saveConfig(path, changedFile ? fileSettings : null, revision, saveRules => {
+            if (!changedViewers && !audio) return saveRules();
+            // Check all conflicts before replacing the file. A failed rename rolls back the database edits.
+            const conflict = withState(state => state.saveSettings(rules, voiceChanges, audio, saveRules));
+            if (conflict === 'audio') throw audioConflict();
+            if (conflict === 'viewer') {
               throw new HttpError(409, 'A viewer changed voices. Reload before saving.', '观众已更换音色，请重新载入后再保存。');
             }
           });
           return json(response, 200, {...snapshot(rules, saved), viewerState: readViewerVoiceState(path, rules)});
         }
+        // Older console tabs still send audio-only saves here.
         case 'PUT /api/audio-settings': {
-          const {fishAudioVoices, playbackGains, revision} = await body(request);
-          if (fishAudioVoices === undefined || playbackGains === undefined) {
-            throw new HttpError(400, 'Missing voice library or playback volume settings.', '缺少音色库或播放音量设置');
-          }
-          const config = validate({fishAudioVoices, default: {playbackGains}});
+          const audio = validateAudio(await body(request));
           const rules = validate(JSON.parse(await readFile(path, 'utf8')));
-          const saved = withState(state => state.saveAudioSettings(rules, {
-            fishAudioVoices: config.fishAudioVoices, playbackGains: config.default.playbackGains,
-          }, revision));
-          if (!saved) {
-            throw new HttpError(409, 'The library or volume changed elsewhere. Reload before saving.', '音色库或播放音量已在别处修改。请重新载入后再保存。');
-          }
+          const saved = withState(state => state.saveAudioSettings(rules, audio, audio.revision));
+          if (!saved) throw audioConflict();
           return json(response, 200, saved);
         }
         case 'POST /api/preview': {
@@ -231,7 +257,11 @@ export function createUiApi(path, {platform = process.platform, list, configured
           try {
             const catalog = createVoiceCatalog(await configured(config));
             validateVoices(config, catalog);
-            await previewSpeech(text, {config, catalog, say: play, author, platform, useExactVoice: true});
+            // A stale browser tab must respect the switch saved in another tab.
+            const {signal} = fishRequests;
+            config.fishAudioEnabled &&= await fishEnabled();
+            const sayFish = (text, options) => speakFishAudio(text, options, signal);
+            await previewSpeech(text, {config, catalog, say: play, sayFish, author, platform, useExactVoice: true});
           } finally {
             previewing = false;
           }

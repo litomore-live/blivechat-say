@@ -16,6 +16,7 @@ import {loadConfig, speechOptions} from '../src/config.js';
 import {watchConfig} from '../src/watch-config.js';
 import {listVoices} from '../src/voice-service.js';
 import {fishVoice} from '../src/fish-audio.js';
+import {settingsUpdate, toConfig, toDraft} from '../ui/src/settings.ts';
 
 const voices = [
   {name: 'Tingting', identifier: 'zh-voice', languageCode: 'zh_CN'},
@@ -48,6 +49,7 @@ test('validates and atomically saves UI changes for a running plugin without ove
   assert.equal(state.config.events.like, false);
   assert.equal(state.config.events.share, false);
   assert.equal(state.config.allowFishAudioVoiceCommands, false);
+  assert.equal(state.config.fishAudioTimeoutSeconds, 60);
   state.config.default.voice = 'missing-voice';
   const unavailable = await api('settings', 'PUT', state);
   assert.equal(unavailable.status, 400);
@@ -59,6 +61,7 @@ test('validates and atomically saves UI changes for a running plugin without ove
   state.config.events.enter = false;
   state.config.events.share = true;
   state.config.allowFishAudioVoiceCommands = true;
+  state.config.fishAudioTimeoutSeconds = 75;
   state.config.users = {Alice: {voice: 'en-voice', spokenName: '艾莉丝', chatBodyOnly: true}};
   const saved = await api('settings', 'PUT', state);
   assert.equal(saved.status, 200);
@@ -66,6 +69,7 @@ test('validates and atomically saves UI changes for a running plugin without ove
   assert.equal(settings.config.events.enter, false);
   assert.equal(settings.config.events.share, true);
   assert.equal(settings.config.allowFishAudioVoiceCommands, true);
+  assert.equal(settings.config.fishAudioTimeoutSeconds, 75);
   assert.equal(settings.config.users.Alice.voice, 'en-voice');
   assert.equal(settings.config.users.Alice.chatBodyOnly, true);
   assert.deepEqual(settings.config.ignoredUsers, ['Bob']);
@@ -117,6 +121,105 @@ test('previews an unsaved viewer gain and reloads it without locking their chose
   await plugin.setUserVoice('Alice', 'zh-voice');
   assert.equal(plugin.config.users.Alice.playbackGain, 0.65);
   assert.deepEqual((await api('settings')).data.config.users.Alice, {playbackGain: 0.65});
+});
+
+test('the Fish switch saves only its flag and prevents stale tabs and chat commands from using Fish', async t => {
+  const id = 'a'.repeat(32);
+  const voice = 'fish:' + id;
+  const settings = {default: {voice: 'zh-voice'}, users: {Alice: {voice}}, allowFishAudioVoiceCommands: true};
+  const configured = async () => [...voices, fishVoice(voice)];
+  const calls = [];
+  const {path, api} = await setup(t, settings, {configured, lookupFish: () => 'Studio',
+    play: (text, options) => calls.push(options.voice)});
+  const getVoices = t.mock.fn(configured);
+  const plugin = await watchConfig({path, getVoices, intervalMs: 15, log() {}});
+  t.after(() => plugin.close());
+  await plugin.setUserVoice('Bob', voice);
+  const {data: initial} = await api('settings');
+  assert.equal(initial.config.fishAudioEnabled, true);
+  const toggle = (enabled, revision = initial.revision) => api('fish-audio', 'PUT', {enabled, revision});
+  for (const invalid of [undefined, 0, 'false']) assert.equal((await toggle(invalid)).status, 400);
+  const off = await toggle(false);
+  assert.equal(off.status, 200);
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), {...settings, fishAudioEnabled: false});
+  assert.equal((await toggle(true)).status, 409);
+  for (let i = 0; i < 40 && plugin.config.fishAudioEnabled; i++) await setTimeout(15);
+  assert.equal(plugin.config.fishAudioEnabled, false);
+  for (const author of ['Alice', 'Bob']) assert.equal(speechOptions(plugin.config, {author}).voice, 'zh-voice');
+  await assert.rejects(plugin.setUserVoice('Bob', voice), /Fish Audio 已关闭/u);
+  assert.equal((await api('fish-model?id=' + id)).status, 409);
+  const preview = await api('preview', 'POST', {settings: initial.config, author: 'Alice', text: 'test'});
+  assert.equal(preview.status, 200);
+  assert.deepEqual(calls, ['zh-voice']);
+  assert.equal((await toggle(true, off.data.revision)).status, 200);
+  for (let i = 0; i < 40 && !plugin.config.fishAudioEnabled; i++) await setTimeout(15);
+  assert.equal(plugin.config.fishAudioEnabled, true);
+  assert.equal(getVoices.mock.callCount(), 1);
+  for (const author of ['Alice', 'Bob']) assert.equal(speechOptions(plugin.config, {author}).voice, voice);
+  assert.equal(plugin.config.users.Bob.voiceChangeUsage.count, 1);
+  assert.equal((await api('fish-model?id=' + id)).data.title, 'Studio');
+});
+
+test('one save applies edited rules, viewer voices, library and volume, without rewriting JSON for audio alone', async t => {
+  const configured = t.mock.fn(async config => [
+    ...voices, ...Object.keys(config.fishAudioVoices).map(id => fishVoice('fish:' + id)),
+  ]);
+  const {api, path} = await setup(t, {maxAgeSeconds: 45}, {configured});
+  const {data: initial} = await api('settings');
+  const id = 'a'.repeat(32);
+  const draft = toDraft(initial.config);
+  draft.fishAudioVoices[id] = 'Studio';
+  draft.default.playbackGains.fish = 0.75;
+  draft.default.voice = 'fish:' + id;
+  draft.voiceChanges.Alice = {voice: 'fish:' + id, previous: null};
+  const save = snapshot => api('settings', 'PUT', settingsUpdate(draft, snapshot, true));
+  const saved = await save(initial);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.viewerState.Alice.voice, 'fish:' + id);
+  assert.deepEqual(saved.data.config, toConfig(draft));
+  const file = await readFile(path, 'utf8');
+  const stored = JSON.parse(file);
+  assert.equal(stored.default.voice, 'fish:' + id);
+  assert.equal(stored.default.playbackGains, undefined);
+  assert.equal(stored.fishAudioVoices, undefined);
+
+  draft.voiceChanges = {};
+  draft.default.playbackGains.fish = 1.5;
+  const audioOnly = await save(saved.data);
+  assert.equal(audioOnly.status, 200);
+  assert.equal(configured.mock.callCount(), 1);
+  assert.equal(audioOnly.data.revision, saved.data.revision);
+  assert.notEqual(audioOnly.data.audioRevision, saved.data.audioRevision);
+  assert.equal(await readFile(path, 'utf8'), file);
+  assert.deepEqual((await api('settings')).data.config, toConfig(draft));
+
+  // A rules-only edit in a second tab must preserve the newer gain.
+  const olderDraft = toDraft(saved.data.config);
+  olderDraft.maxAgeSeconds = 90;
+  const rulesOnly = await api('settings', 'PUT', settingsUpdate(olderDraft, saved.data, false));
+  assert.equal(rulesOnly.status, 200);
+  assert.equal(rulesOnly.data.config.default.playbackGains.fish, 1.5);
+  assert.equal(rulesOnly.data.config.maxAgeSeconds, 90);
+});
+
+test('invalid or conflicting edits leave every section of a combined save untouched', async t => {
+  const {path, api} = await setup(t, {});
+  const {data: initial} = await api('settings');
+  const audio = {revision: initial.audioRevision, fishAudioVoices: {}, playbackGains: {fish: 1.5}};
+  const change = {previous: null, voice: 'en-voice'};
+  const save = (config, volume = audio, viewer = change) => api('settings', 'PUT', {
+    revision: initial.revision, config, audio: volume, voiceChanges: {Alice: viewer},
+  });
+  const rules = {maxAgeSeconds: 75};
+  assert.equal((await save({maxAgeSeconds: 0})).status, 400);
+  assert.equal((await save(rules, {...audio, playbackGains: {fish: 3}})).status, 400);
+  assert.equal((await save(rules, audio, {...change, previous: 'zh-voice'})).status, 409);
+  assert.deepEqual((await api('settings')).data, initial);
+  assert.equal((await api('audio-settings', 'PUT', {...audio, playbackGains: {fish: 0.5}})).status, 200);
+  assert.equal((await save(rules)).status, 409);
+  assert.equal(await readFile(path, 'utf8'), '{}');
+  assert.deepEqual((await api('viewer-state')).data, {});
+  assert.equal((await api('settings')).data.config.default.playbackGains.fish, 0.5);
 });
 
 test('saves and removes audio settings in SQLite and reloads them in the plugin', async t => {

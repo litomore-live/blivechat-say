@@ -7,11 +7,11 @@ import {playMacAudio, playOnlineAudio, runPlayback, runPlayer, withAudioFile} fr
 import {detectLanguage, hasLocalizedAnnouncement} from './voice-selection.js';
 import {LocalizedError} from './localized-error.js';
 
-export function previewSpeech(sample, {config, catalog, say, author, platform, useExactVoice = false}) {
+export function previewSpeech(sample, {config, catalog, say, sayFish, author, platform, useExactVoice = false}) {
   const text = cleanText(replaceContent(sample, config.default.replacements), config.maxLength);
   if (!text) throw new LocalizedError('Preview text is empty after applying the readings.', '试听文本不能为空');
   const language = useExactVoice ? undefined : detectLanguage(text);
-  return speakAnnouncement({text, author, language, contentLanguage: language}, {config, catalog, say, platform});
+  return speakAnnouncement({text, author, language, contentLanguage: language}, {config, catalog, say, sayFish, platform});
 }
 
 function sourceForVoice(voice) {
@@ -24,7 +24,7 @@ function speechParts({text, author, voice, language, contentLanguage, prefixPart
 }) {
   const viewerGain = userSettings(config, author)?.playbackGain ?? 1;
   if (viewerGain === 0) return [];
-  const options = speechOptions(config, {platform, author, catalog, language, autoSelectVoice});
+  const options = speechOptions(config, {platform, author, catalog, language, autoSelectVoice, voice});
   // Windows backends take an integer volume. macOS applies gain during playback.
   if (platform === 'win32' && viewerGain !== 1) {
     options.volume = Math.min(100, Math.round((options.volume ?? 100) * viewerGain));
@@ -32,10 +32,15 @@ function speechParts({text, author, voice, language, contentLanguage, prefixPart
   }
   const gainFor = voice => platform === 'darwin' ? config.default.playbackGains[sourceForVoice(voice)] * viewerGain : 1;
 
-  const part = (text, options) => ({text, options, source: sourceForVoice(options.voice), gain: gainFor(options.voice)});
+  const part = (text, options) => {
+    const source = sourceForVoice(options.voice);
+    if (source === 'fish') options = {...options, timeoutSeconds: config.fishAudioTimeoutSeconds};
+    return {text, options, source, gain: gainFor(options.voice)};
+  };
 
-  if (voice) options.voice = voice;
   const preferred = preferredVoice(config, author);
+  // Keep the entire Fish announcement in the fallback voice, including its introduction.
+  if (!config.fishAudioEnabled && isFishVoice(voice || preferred)) return [part(text, options)];
   if (contentLanguage && !hasLocalizedAnnouncement(contentLanguage) && !isFishVoice(voice || preferred)) {
     const matchedVoice = catalog.match(contentLanguage, preferred);
     if (matchedVoice) options.voice = matchedVoice;

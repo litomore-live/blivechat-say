@@ -2,7 +2,8 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {isFishModelId} from './fish-audio.js';
+import example from '../config.example.json' with {type: 'json'};
+import {isFishModelId, isFishVoice} from './fish-audio.js';
 import {LocalizedError} from './localized-error.js';
 
 export function configPath(env = process.env, home = homedir()) {
@@ -11,7 +12,6 @@ export function configPath(env = process.env, home = homedir()) {
 }
 
 export const defaultConfigPath = configPath();
-const example = JSON.parse(await readFile(new URL('../config.example.json', import.meta.url), 'utf8'));
 const defaults = {
   ...example, fishAudioVoices: {},
   default: {...example.default, playbackGains: {native: 1, edge: 1, fish: 1}},
@@ -96,7 +96,7 @@ export function validateConfig(input, platform = process.platform) {
   config.default.playbackGains = {...defaults.default.playbackGains, ...gains};
   validateReplacements(config.default.replacements, 'default.replacements');
   validateVoiceLimit(config.default.dailyVoiceChangeLimit, 'default.dailyVoiceChangeLimit');
-  for (const key of ['allowFishAudioVoiceCommands', 'followWebFallback']) {
+  for (const key of ['fishAudioEnabled', 'allowFishAudioVoiceCommands', 'followWebFallback']) {
     if (typeof config[key] !== 'boolean') throw new LocalizedError(`${key} must be a boolean.`, `${key} 必须是布尔值`);
   }
   for (const key of ['ignoredUsers', 'ignoredEnterUsers']) {
@@ -107,10 +107,14 @@ export function validateConfig(input, platform = process.platform) {
   for (const key of ['voice', 'audioDevice']) {
     if (typeof config.default[key] !== 'string') throw new LocalizedError(`default.${key} must be a string.`, `default.${key} 必须是字符串`);
   }
-  for (const key of ['maxQueueSize', 'maxAgeSeconds', 'maxLength']) {
+  for (const key of ['maxQueueSize', 'maxAgeSeconds', 'maxLength', 'fishAudioTimeoutSeconds']) {
     if (!Number.isSafeInteger(config[key]) || config[key] < 1) {
       throw new LocalizedError(`${key} must be a positive integer.`, `${key} 必须是正整数`);
     }
+  }
+  // Node timers above the signed 32-bit millisecond limit fire after just 1 ms.
+  if (config.fishAudioTimeoutSeconds * 1000 > 2_147_483_647) {
+    throw new LocalizedError('Fish Audio timeout cannot exceed 2147483 seconds.', 'Fish Audio 合成超时不能超过 2147483 秒');
   }
   if (!Array.isArray(config.roomIds) || !config.roomIds.every(id => Number.isSafeInteger(id) && id > 0)) {
     throw new LocalizedError('Room IDs must be positive integers.', 'roomIds 必须是正整数数组');
@@ -198,10 +202,13 @@ export function preferredVoice(config, author) {
   return userSettings(config, author)?.voice ?? config.default.voice;
 }
 
-export function speechOptions(config, {platform = process.platform, author, catalog, language, autoSelectVoice = false} = {}) {
+export function speechOptions(config, {platform = process.platform, author, catalog, language, autoSelectVoice = false, voice: override} = {}) {
   const {voice, rate, audioDevice, volume} = config.default;
   const preferred = preferredVoice(config, author);
-  const selectedVoice = catalog && (preferred || autoSelectVoice) ? catalog.select(preferred, language, voice) : preferred;
+  let selectedVoice = override || (catalog && (preferred || autoSelectVoice) ? catalog.select(preferred, language, voice) : preferred);
+  if (!config.fishAudioEnabled && isFishVoice(selectedVoice)) {
+    selectedVoice = isFishVoice(voice) ? '' : voice;
+  }
   const options = {skipRunningCheck: true};
   if (selectedVoice) options.voice = selectedVoice;
   if (rate !== null) options.rate = rate;

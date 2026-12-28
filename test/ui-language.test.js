@@ -50,15 +50,25 @@ test('Fish Audio previews use the selected model without changing the default or
   });
   const draft = toDraft(config);
   draft.default.playbackGains.fish = 1.25;
+  draft.fishAudioTimeoutSeconds = 80;
   const before = structuredClone(draft);
   for (const model of [id, 'a'.repeat(32)]) {
     const preview = validateConfig(previewSettings(draft, model));
     assert.equal(preview.default.voice, `fish:${model}`);
     assert.equal(preview.default.playbackGains.fish, 1.25);
+    assert.equal(preview.fishAudioTimeoutSeconds, 80);
     assert.deepEqual(preview.default.replacements, config.default.replacements);
     assert.deepEqual(preview.users, {});
   }
   assert.deepEqual(draft, before);
   assert.equal(previewSettings(draft).default.voice, '婷婷');
   assert.deepEqual(toConfig(draft).users, config.users);
+  assert.equal(toConfig(draft).fishAudioTimeoutSeconds, 80);
+  draft.fishAudioEnabled = false;
+  assert.equal(previewSettings(draft, id).default.voice, '婷婷');
+  assert.equal(previewSettings(draft).fishAudioEnabled, false);
+  assert.equal(toConfig(draft).fishAudioEnabled, false);
+  assert.deepEqual(toConfig(draft).users, config.users);
+  draft.fishAudioTimeoutSeconds = null;
+  assert.throws(() => toConfig(draft), /Fish Audio synthesis timeout/u);
 });

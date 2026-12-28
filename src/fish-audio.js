@@ -1,3 +1,4 @@
+import example from '../config.example.json' with {type: 'json'};
 import {playOnlineAudio, runPlayback} from './playback.js';
 import {LocalizedError} from './localized-error.js';
 
@@ -23,14 +24,15 @@ function apiKey() {
   return key;
 }
 
-export async function lookupFishModel(id) {
+export async function lookupFishModel(id, signal) {
   if (typeof id !== 'string' || !isFishModelId(id)) {
     throw new LocalizedError('Enter a 32-digit hexadecimal Model ID.', '请输入 32 位十六进制 Model ID');
   }
+  const deadline = AbortSignal.timeout(8000);
   const response = await fetch(`${apiOrigin}/model/${id.toLowerCase()}`, {
     headers: {Authorization: `Bearer ${apiKey()}`},
     redirect: 'error',
-    signal: AbortSignal.timeout(8000),
+    signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -44,10 +46,15 @@ export async function lookupFishModel(id) {
 }
 
 export async function synthesizeFishAudio(text, options, signal, platform = process.platform) {
+  const timeoutSeconds = options.timeoutSeconds ?? example.fishAudioTimeoutSeconds;
+  const deadline = AbortSignal.timeout(timeoutSeconds * 1000);
   try {
-    return await synthesize(text, options, platform === 'win32', signal);
+    return await synthesize(text, options, platform === 'win32', AbortSignal.any([signal, deadline]));
   } catch (error) {
-    if (error.name === 'TimeoutError') throw new LocalizedError('Fish Audio request timed out.', 'Fish Audio 请求超时', {cause: error});
+    if (error.name === 'TimeoutError') {
+      throw new LocalizedError(`Fish Audio synthesis timed out after ${timeoutSeconds} s.`,
+        `Fish Audio 合成超时（${timeoutSeconds} 秒）`, {cause: error});
+    }
     throw error;
   }
 }
@@ -72,7 +79,7 @@ async function synthesize(text, {voice, rate, volume}, windows, signal) {
       sample_rate: windows ? 44100 : undefined,
       prosody: Object.keys(prosody).length ? prosody : undefined,
     }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+    signal,
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -110,9 +117,10 @@ function wavFromPcm(audio) {
   return Buffer.concat([header, audio]);
 }
 
-export function speakFishAudio(text, options) {
-  return runPlayback(async signal => {
+export function speakFishAudio(text, options, requestSignal) {
+  return runPlayback(async playbackSignal => {
     if (process.platform === 'win32' ? options.volume === 0 : options.playbackGain === 0) return;
+    const signal = requestSignal ? AbortSignal.any([playbackSignal, requestSignal]) : playbackSignal;
     const audio = await synthesizeFishAudio(text, options, signal);
     signal.throwIfAborted();
     await playOnlineAudio(audio, {source: 'fish', audioDevice: options.audioDevice, gain: options.playbackGain ?? 1, signal});

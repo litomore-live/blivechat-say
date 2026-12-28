@@ -201,6 +201,14 @@ test('voice changes persist separately, preserve JSON edits and count successful
   assert.deepEqual(settings.config.users.Alice.voiceChangeUsage, {date: '2026-12-06', count: 1, limit: 2, inherited: true});
 });
 
+test('Fish Audio synthesis timeout defaults independently of the queue and fits a Node timer', () => {
+  assert.equal(validateConfig({maxAgeSeconds: 10}).fishAudioTimeoutSeconds, 60);
+  assert.equal(validateConfig({fishAudioTimeoutSeconds: 1}).maxAgeSeconds, 30);
+  for (const fishAudioTimeoutSeconds of [null, 0, -1, 1.5, '60', 2_147_484]) {
+    assert.throws(() => validateConfig({fishAudioTimeoutSeconds}), /fishAudioTimeoutSeconds|Fish Audio/u);
+  }
+});
+
 test('Fish Audio chat voice changes require opt-in for viewers and the broadcaster', async t => {
   const path = await fixture(t);
   const custom = 'fish:0123456789abcdef0123456789abcdef';

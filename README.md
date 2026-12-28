@@ -38,7 +38,11 @@ For Microsoft Edge voices, install the optional dependency in the sibling checko
 
 Set `FISH_AUDIO_S3_PRO_FREE_API_KEY` in the environment of the process that starts blivechat or the local settings UI. Run `npm run voices -- --fish` to see the built-in Fish Audio voice. Set `default.voice` or a viewer's `voice` to `fish:default`, or use `fish:<model-id>` with the Model ID copied from a Fish Audio voice. You can choose either option in the settings UI. After saving, run `npm start -- --test "你好，欢迎来到直播间！"` to hear the configured default. [Fish Audio Quick Start](https://docs.fish.audio/developer-guide/getting-started/quickstart)
 
-Under **Voices** → **Fish Audio voice library**, edit **Preview text** and choose **Preview** beside any voice to compare them using the same words. You can also paste a Model ID and choose **Preview by ID** before adding it. Previews leave the default voice and viewer assignments unchanged.
+Under **Voices** → **Fish Audio voice library**, turn off **Enable Fish Audio** to route Fish Audio announcements and viewer previews to the global default voice. If the default also uses Fish Audio, the system default takes over. The switch saves immediately and leaves other edits unsaved. Announcements already playing finish normally. Queued Fish Audio messages switch to the fallback voice, including those still being synthesized. Turn Fish Audio back on to resume using the saved assignments.
+
+Edit **Preview text** and choose **Preview** beside any voice to compare them using the same words. You can also paste a Model ID and choose **Preview by ID** before adding it. Previews leave the default voice and viewer assignments unchanged. While Fish Audio is off, library previews, online name lookups and Fish Audio selections via `/voice` are disabled.
+
+**Fish Audio synthesis timeout** limits each synthesis request for previews and live speech. Previews use your edits immediately. For live speech, **Queue wait for all voices** also includes time spent waiting for synthesis and playback. This is the same setting as **Events** → **Speech queue** → **Maximum wait**. If synthesis takes 40 seconds, try a 60-second timeout and a 75-second queue wait. Choose **Save settings** to apply both values to new announcements.
 
 To reuse a voice, choose **Get name** to fill in its Fish Audio title or enter a display name yourself, then choose **Add voice**. Saved voices appear in the default and viewer voice pickers. Existing assignments keep their Model IDs and appear as custom voices after removal from the library. [Fish Audio Get Model API](https://docs.fish.audio/api-reference/endpoint/model/get-model)
 
@@ -46,7 +50,7 @@ Text selected for Fish Audio synthesis is sent to Fish Audio under the free mode
 
 On macOS, use **Playback volume** in **Voices** to balance the playback levels of system voices, Edge TTS and Fish Audio. Each source accepts a multiplier from 0 to 2. Use 1 for the original level and 0 to mute the source. The preview uses your current edits.
 
-Choose **Save library & volume** to save the library and per-source playback multipliers in the SQLite database beside `config.json`. The first plugin startup after upgrading imports any existing `fishAudioVoices` and `default.playbackGains` values from JSON and backs up the file before removing the migrated fields.
+Choose **Save settings** once to save all pending changes across tabs, including the voice library and playback volume. The plugin stores the library and per-source playback multipliers in the SQLite database beside `config.json`. The first plugin startup after upgrading imports any existing `fishAudioVoices` and `default.playbackGains` values from JSON and backs up the file before removing the migrated fields.
 
 ### Open the local settings UI
 
@@ -182,6 +186,8 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `ignoredEnterUsers` | `[]` | Skip room-entry announcements for these exact display names. |
 | `maxQueueSize` | `5` | Maximum number of waiting announcements, including those being synthesized and excluding the one playing. When full, the queue drops the oldest waiting item. |
 | `maxAgeSeconds` | `30` | Skip announcements that have waited longer than this many seconds. |
+| `fishAudioEnabled` | `true` | Turn off Fish Audio without deleting saved voices or changing viewer assignments. |
+| `fishAudioTimeoutSeconds` | `60` | Maximum time in whole seconds for each Fish Audio synthesis request. Must be positive. Voice name lookups keep their separate 8-second timeout. |
 | `maxLength` | `120` | Truncate each announcement to this many characters and append an ellipsis if it was longer. |
 | `roomIds` | `[]` | An empty array includes all rooms. Use a list such as `[123456]` to select specific rooms. |
 | `ownerRoomId` | `null` | Room number where the broadcaster can change another viewer’s voice. Set this separately from the room filter to enable broadcaster commands. |

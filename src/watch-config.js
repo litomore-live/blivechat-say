@@ -1,4 +1,5 @@
 import {stat} from 'node:fs/promises';
+import {isDeepStrictEqual} from 'node:util';
 import {loadConfig, userSettings, validateVoices} from './config.js';
 import {isFishVoice} from './fish-audio.js';
 import {assertVoiceUnlocked, localDate, openVoiceState} from './voice-state.js';
@@ -43,7 +44,10 @@ export async function watchConfig({path, getVoices, intervalMs = 300, now = () =
     try {
       const nextRules = await loadConfig(path);
       const next = state.effectiveConfig(nextRules);
-      const nextCatalog = createVoiceCatalog(await getVoices(next));
+      // Switching Fish on or off doesn't change the catalog. Don't wait for online discovery.
+      const onlyFishSwitch = config && config.fishAudioEnabled !== next.fishAudioEnabled
+        && isDeepStrictEqual({...config, fishAudioEnabled: next.fishAudioEnabled}, next);
+      const nextCatalog = onlyFishSwitch ? catalog : createVoiceCatalog(await getVoices(next));
       if (closed) return;
       validateVoices(next, nextCatalog);
       if (await signature(path) !== current || closed) throw new Error('配置已变更，请重试');
@@ -66,7 +70,10 @@ export async function watchConfig({path, getVoices, intervalMs = 300, now = () =
     if (closed) throw new Error('配置已关闭');
     const byOwner = ownerRoomId !== undefined;
     if (byOwner && (!rules.ownerRoomId || ownerRoomId !== rules.ownerRoomId)) throw new Error('主播房间不匹配');
-    if (!rules.allowFishAudioVoiceCommands && isFishVoice(voice)) throw new Error('已关闭通过 /voice 切换 Fish Audio 音色');
+    if (isFishVoice(voice)) {
+      if (!rules.fishAudioEnabled) throw new Error('Fish Audio 已关闭');
+      if (!rules.allowFishAudioVoiceCommands) throw new Error('已关闭通过 /voice 切换 Fish Audio 音色');
+    }
     assertVoiceUnlocked(rules, author);
     let nextCatalog = catalog;
     if (!nextCatalog.has(voice) && voice.startsWith('edge:')) {

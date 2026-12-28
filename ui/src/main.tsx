@@ -5,7 +5,7 @@ import {Masthead, PixelIcon} from './pixels';
 import {EventsPanel, RulesPanel, VoicePanel} from './panels';
 import {HistoryPanel} from './history';
 import {ViewersPanel} from './viewers';
-import {audioSettings, errorText, request, toConfig, toDraft, withoutAudioSettings, type AudioSettings, type Draft, type Snapshot,
+import {audioSettings, errorText, request, settingsUpdate, toDraft, withoutAudioSettings, type Draft, type Snapshot,
   type ViewerVoiceState, type Voice} from './settings';
 import {LocaleContext, messages, readLocale, setDocumentLocale} from './i18n';
 import './style.css';
@@ -24,7 +24,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{action: 'loadFailed' | 'saveFailed'; cause: Error} | null>(null);
-  const [message, setMessage] = useState<'saved' | 'restart' | 'audioSaved' | ''>('');
+  const [message, setMessage] = useState<'saved' | 'restart' | 'fishOn' | 'fishOff' | ''>('');
   const [native, setNative] = useState<Voice[]>([]);
   const [nativeError, setNativeError] = useState<Error | null>(null);
   const [edge, setEdge] = useState<Voice[] | null>(null);
@@ -126,25 +126,15 @@ function App() {
   }, [snapshot, viewerState, edge, edgeLoading, edgeError]);
 
   async function save() {
-    if (!draft || !snapshot || saving) return;
+    if (!draft || !snapshot || !dirty || saving) return;
     setError(null);
     setMessage('');
     setSaving(true);
     try {
-      const {viewerState, ...saved} = await request<Snapshot & {viewerState: ViewerVoiceState}>('settings', 'PUT', {
-        config: withoutAudioSettings(toConfig(draft)), revision: snapshot.revision, voiceChanges: draft.voiceChanges,
-      });
+      const update = settingsUpdate(draft, snapshot, audioDirty);
+      const {viewerState, ...saved} = await request<Snapshot & {viewerState: ViewerVoiceState}>('settings', 'PUT', update);
       setViewerState(viewerState);
-      if (audioDirty) {
-        saved.audioRevision = snapshot.audioRevision;
-        saved.config.fishAudioVoices = snapshot.config.fishAudioVoices;
-        saved.config.default.playbackGains = snapshot.config.default.playbackGains;
-      }
       accept(saved);
-      if (audioDirty) {
-        setDraft(current => current && {...current, fishAudioVoices: draft.fishAudioVoices,
-          default: {...current.default, playbackGains: draft.default.playbackGains}});
-      }
       setMessage(saved.config.followWebFallback === snapshot.config.followWebFallback ? 'saved' : 'restart');
     } catch (error) {
       setError({action: 'saveFailed', cause: error as Error});
@@ -153,22 +143,19 @@ function App() {
     }
   }
 
-  async function saveAudio() {
-    if (!draft || !snapshot || saving) return;
+  async function toggleFish(fishAudioEnabled: boolean) {
+    if (!snapshot || saving) return;
     setError(null);
     setMessage('');
     setSaving(true);
     try {
-      const {fishAudioVoices, playbackGains, revision} = await request<AudioSettings>('audio-settings', 'PUT', {
-        ...audioSettings(draft), revision: snapshot.audioRevision,
+      const {revision} = await request<{revision: string}>('fish-audio', 'PUT', {
+        enabled: fishAudioEnabled, revision: snapshot.revision,
       });
-      function update<T extends Draft | Snapshot['config']>(config: T): T {
-        return {...config, fishAudioVoices, default: {...config.default, playbackGains}};
-      }
-      setSnapshot({...snapshot, config: update(snapshot.config), audioRevision: revision});
-      setBaseline(current => current && update(current));
-      setDraft(current => current && update(current));
-      setMessage('audioSaved');
+      setSnapshot({...snapshot, revision, config: {...snapshot.config, fishAudioEnabled}});
+      setBaseline(current => current && {...current, fishAudioEnabled});
+      setDraft(current => current && {...current, fishAudioEnabled});
+      setMessage(fishAudioEnabled ? 'fishOn' : 'fishOff');
     } catch (error) {
       setError({action: 'saveFailed', cause: error as Error});
     } finally {
@@ -205,9 +192,7 @@ function App() {
           </select>
         </label>
         <button type="button" className="button reload" title={t.reload} aria-label={t.reload} onClick={reload} disabled={loading || saving}><RotateCcw size={16} /></button>
-        <button type="button" className="button primary" disabled={!rulesDirty || saving || loading} onClick={save}><Save size={17} />{t.save}</button>
-        {(page === 'voice' || audioDirty) && <button type="button" className="button primary" disabled={!audioDirty || saving || loading}
-          onClick={saveAudio}><Save size={17} />{t.saveAudio}</button>}
+        <button type="button" className="button primary" disabled={!dirty || saving || loading} onClick={save}><Save size={17} />{t.save}</button>
       </div>
     </header>
     <main className="content">
@@ -216,7 +201,7 @@ function App() {
       {message && <div className="notice" role="status"><Check size={18} />{t[message]}</div>}
       {page === 'history' && <LocaleContext value={locale}><HistoryPanel /></LocaleContext>}
       {draft && snapshot && baseline && <LocaleContext value={locale}><fieldset className="panels" disabled={saving || loading} aria-label={t.settings}>
-        {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} />}
+        {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} toggleFish={toggleFish} />}
         {page === 'events' && <EventsPanel draft={draft} change={change} />}
         {page === 'rules' && <RulesPanel draft={draft} change={change} />}
         <div className="viewer-page" hidden={page !== 'viewers'}>

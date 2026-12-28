@@ -219,20 +219,21 @@ export function openVoiceState(configPath) {
       });
     }
 
-    function saveViewerVoices(rules, changes, saveRules) {
+    function saveSettings(rules, changes, audio, saveRules) {
       const date = localDate(new Date());
       return transaction(() => {
+        if (audio && audioSettings(rules).revision !== audio.revision) return 'audio';
         for (const [author, {voice, previous}] of Object.entries(changes)) {
           assertVoiceUnlocked(rules, author);
           const current = one.get(author)?.voice ?? null;
-          if (current !== previous && current !== voice) return false;
+          if (current !== previous && current !== voice) return 'viewer';
         }
+        if (audio) writeAudioSettings(audio);
         for (const [author, {voice}] of Object.entries(changes)) {
           const {limit, inherited} = quota(rules, author);
           setVoice.run(author, voice, date, limit, inherited);
         }
         saveRules();
-        return true;
       });
     }
 
@@ -251,7 +252,7 @@ export function openVoiceState(configPath) {
       });
     }
 
-    return {migrate, migrateAudioSettings, audioSettings, saveAudioSettings, withAudioSettings, effectiveConfig, syncRules, changeVoice, saveViewerVoices,
+    return {migrate, migrateAudioSettings, audioSettings, saveAudioSettings, withAudioSettings, effectiveConfig, syncRules, changeVoice, saveSettings,
       version: () => version.get().data_version, close: () => db.close()};
   } catch (error) {
     db.close();

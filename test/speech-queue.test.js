@@ -4,7 +4,7 @@ import test from 'node:test';
 import {setImmediate as nextTurn} from 'node:timers/promises';
 import {validateConfig} from '../src/config.js';
 import {SpeechQueue} from '../src/queue.js';
-import {planAnnouncement} from '../src/speech.js';
+import {planAnnouncement, previewSpeech} from '../src/speech.js';
 
 function mockFish(t) {
   const key = 'FISH_AUDIO_S3_PRO_FREE_API_KEY';
@@ -22,6 +22,52 @@ function mockFish(t) {
   });
   return requests;
 }
+
+test('Fish previews and queued announcements use the configured synthesis deadline', async t => {
+  const requests = mockFish(t);
+  const timer = t.mock.method(AbortSignal, 'timeout');
+  const config = validateConfig({default: {voice: 'fish:default'}, fishAudioTimeoutSeconds: 75});
+  const preview = previewSpeech('preview', {config, useExactVoice: true});
+  requests[0].reject(new DOMException('timeout', 'TimeoutError'));
+  await assert.rejects(preview, /合成超时（75 秒）/u);
+
+  const plan = planAnnouncement({text: 'live'}, {config, platform: 'win32'});
+  const pending = plan.prepare(new AbortController().signal);
+  requests[1].resolve(new Response(new Uint8Array([0, 0])));
+  await pending;
+  assert.deepEqual(timer.mock.calls.map(call => call.arguments[0]), [75_000, 75_000]);
+});
+
+test('turning Fish off replaces ready and in-flight Fish audio without interrupting the current speaker', async t => {
+  const requests = mockFish(t);
+  const config = validateConfig({default: {voice: 'local'}, users: {Alice: {voice: 'fish:default'}}});
+  const played = [];
+  const errors = [];
+  const start = Promise.withResolvers();
+  const queue = new SpeechQueue({...config, onError: error => errors.push(error),
+    plan: item => planAnnouncement(item, {config, platform: 'darwin',
+      say(text, {voice}) { played.push([text, voice]); if (text === 'first') return start.promise; },
+      playAudio: () => played.push('stale audio'),
+    }),
+  });
+  queue.enqueue({text: 'first'});
+  queue.enqueue({text: 'ready', author: 'Alice'});
+  queue.enqueue({text: 'loading', author: 'Alice'});
+  requests[0].resolve(new Response('fish'));
+  await nextTurn();
+  config.fishAudioEnabled = false;
+  queue.updateLimits(config);
+  assert.equal(requests[1].signal.aborted, true);
+  requests[1].reject(requests[1].signal.reason);
+  await nextTurn();
+  assert.deepEqual(played, [['first', 'local']]);
+  start.resolve();
+  await nextTurn();
+  assert.deepEqual(played, [['first', 'local'], ['ready', 'local'], ['loading', 'local']]);
+  assert.deepEqual(errors, []);
+  assert.equal(requests.length, 2);
+  await queue.stop();
+});
 
 test('native and Edge speech bypass Fish, then the oldest ready message plays without interruption', {timeout: 3000}, async t => {
   const requests = mockFish(t);

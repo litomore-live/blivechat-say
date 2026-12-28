@@ -29,8 +29,15 @@ export class SpeechQueue {
     this.drain();
   }
 
-  updateLimits({maxQueueSize, maxAgeSeconds}) {
+  updateLimits({maxQueueSize, maxAgeSeconds, fishAudioEnabled}) {
     Object.assign(this, {maxQueueSize, maxAgeSeconds});
+    if (fishAudioEnabled === false) {
+      for (const item of this.pending) {
+        if (!item.sources?.includes('fish')) continue;
+        item.ready = undefined;
+        item.controller?.abort();
+      }
+    }
     this.drain();
   }
 
@@ -68,7 +75,7 @@ export class SpeechQueue {
           if (this.canPrepare(plan)) void this.prepare(item, plan);
         } else if (!this.playing) {
           this.remove(item);
-          void this.play(announcement, plan, item.ready);
+          void this.play(announcement, plan, plan.prepare ? item.ready : undefined);
         }
       } catch (error) {
         this.remove(item);
@@ -85,6 +92,7 @@ export class SpeechQueue {
   async prepare(item, plan) {
     const controller = new AbortController();
     item.controller = controller;
+    item.sources = plan.sources;
     const task = Promise.try(plan.prepare, controller.signal);
     this.preparing.set(task, plan.sources);
     try {
