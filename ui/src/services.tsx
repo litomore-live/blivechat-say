@@ -4,7 +4,7 @@ import {LocaleContext, messages} from './i18n';
 import {CopyButton} from './copy-name';
 import {Field, NumberField, Switch, type VoiceOptions} from './fields';
 import {Card, PreviewResult, usePreview, type PanelProps} from './panels';
-import {errorText, request, type Provider, type Snapshot} from './settings';
+import {errorText, isDemo, request, type Provider, type Snapshot} from './settings';
 
 const descriptions: Record<string, [string, string]> = {
   native: ['Installed voices speak locally. No account or network needed.', '使用本机已安装的语音，无需注册或联网。'],
@@ -127,7 +127,9 @@ export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Pro
             {zh ? ' · 后台环境变量' : ' · Host environment variables'}</strong>
           <div>{env.map(key => <code key={key} className={missing.includes(key) ? 'missing' : ''}>
             {missing.includes(key) ? <KeyRound size={13} /> : <Check size={13} />}{key}</code>)}</div>
-          <p className="hint">{zh ? '在启动插件和控制台的环境中设置后重启。这里只检测变量是否存在，不验证密钥或余额。'
+          <p className="hint">{isDemo
+            ? zh ? '这里展示的是示例凭据状态，演示不读取任何密钥。' : 'Credential states are examples. The demo reads no keys.'
+            : zh ? '在启动插件和控制台的环境中设置后重启。这里只检测变量是否存在，不验证密钥或余额。'
             : 'Set these before starting the plugin and console, then restart. Presence only, no key or balance check.'}</p>
         </div>}
       </Card>

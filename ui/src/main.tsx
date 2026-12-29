@@ -1,12 +1,12 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Check, CircleAlert, FileText, Languages, Monitor, RotateCcw, Save} from 'lucide-react';
+import {Check, CircleAlert, ExternalLink, FileText, Languages, Monitor, RotateCcw, Save} from 'lucide-react';
 import {Masthead, PixelIcon} from './pixels';
 import {EventsPanel, RulesPanel, VoicePanel} from './panels';
 import {ServicesPanel} from './services';
 import {HistoryPanel} from './history';
 import {ViewersPanel} from './viewers';
-import {audioSettings, errorText, request, settingsUpdate, toDraft, withoutAudioSettings, type Draft, type Snapshot,
+import {audioSettings, errorText, isDemo, request, settingsUpdate, toDraft, withoutAudioSettings, type Draft, type Snapshot,
   type ViewerVoiceState, type Voice} from './settings';
 import {LocaleContext, messages, readLocale, setDocumentLocale} from './i18n';
 import './style.css';
@@ -79,7 +79,7 @@ function App() {
       } catch {
         if (!stopped) setViewerError(true);
       } finally {
-        if (!stopped) timer = window.setTimeout(refresh, 3000);
+        if (!stopped && !isDemo) timer = window.setTimeout(refresh, 3000);
       }
     }
     void refresh();
@@ -180,6 +180,11 @@ function App() {
   const status = loading ? t.loading : saving ? t.saving : dirty ? t.dirty : snapshot ? t.loaded : t.notLoaded;
 
   return <div className={page === 'viewers' ? 'app-shell managing' : 'app-shell'}>
+    {isDemo && <aside className="demo-strip">
+      <div><strong>{t.demoTitle}</strong><span>{t.demoInfo}</span>
+        <a href="https://github.com/litomore-live/blivechat-say" target="_blank" rel="noopener noreferrer">GitHub <ExternalLink size={13} /></a>
+      </div>
+    </aside>}
     <Masthead />
     <header className="toolbar">
       <nav aria-label={t.pages}>
@@ -218,7 +223,15 @@ function App() {
             viewerState={viewerState} viewerError={viewerError ? t.viewerError : ''} />
         </div>
       </fieldset></LocaleContext>}
-      {snapshot && <footer className="config-path"><Monitor size={14} /><span>{t.local(platform)}</span><FileText size={14} /><code title={snapshot.path}>{snapshot.path}</code></footer>}
+      {isDemo ? <footer className="demo-credit">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">
+          <path fill="var(--ink)" d="M2 2h5v2h2V2h5v2h2v5h-2v2h-2v2h-2v2H6v-2H4v-2H2V9H0V4h2z"/>
+          <path fill="var(--pink)" d="M3 3h3v2h4V3h3v2h2v3h-2v2h-2v2H9v2H7v-2H5v-2H3V8H1V5h2z"/>
+          <path fill="white" d="M3 5h2v2H3z"/>
+        </svg>
+        {locale === 'zh-CN' ? '界面设计采用' : 'Styled with'}
+        <a href="https://litomore-live.github.io/ui/" target="_blank" rel="noopener noreferrer">LitoMore Live UI <ExternalLink size={12} /></a>
+      </footer> : snapshot && <footer className="config-path"><Monitor size={14} /><span>{t.local(platform)}</span><FileText size={14} /><code title={snapshot.path}>{snapshot.path}</code></footer>}
     </main>
   </div>;
 }

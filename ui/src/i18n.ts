@@ -1,7 +1,10 @@
+import {isDemo} from './settings.ts';
 import {createContext, useContext} from 'react';
 
 const en = {
   title: 'Speech console',
+  demoTitle: 'Interactive demo',
+  demoInfo: 'Sample data · Text previews only · Refresh to reset',
   language: 'Interface language',
   viewers: 'Viewers',
   voice: 'Voices',
@@ -243,6 +246,8 @@ const en = {
 };
 
 const zhCN: typeof en = {
+  demoTitle: '交互演示',
+  demoInfo: '示例数据 · 仅预览文本 · 刷新后重置',
   title: '语音播报控制台',
   language: '界面语言',
   viewers: '观众管理',
@@ -484,6 +489,31 @@ const zhCN: typeof en = {
   removeRules: '移除个人规则',
 };
 
+if (isDemo) {
+  const saved = 'Saved in this tab. Refresh the page to restore the examples.';
+  const savedZh = '已保存在当前页面，刷新后恢复示例数据。';
+  Object.assign(en, {
+    title: en.demoTitle, saved, restart: saved, loaded: 'Demo ready', save: 'Save in demo',
+    localAudio: 'Text only, no audio', previewDone: 'Reading preview', play: 'Preview reading', previewVolume: 'Preview viewer text',
+    previewProvider: () => 'This demo shows the reading without sending text to a speech provider.',
+    cloudPreview: 'The demo uses sample voices and never calls a provider.',
+    sample: "Welcome to the stream! Let's try TTS.", getName: 'Use sample name',
+    credentialsMissing: 'This example shows a service without credentials.',
+    logHint: 'Sample chat and playback events in your local time.',
+    profileHint: 'Try entering a UID. The demo uses illustrated avatars and skips profile lookups.',
+  });
+  Object.assign(zhCN, {
+    title: zhCN.demoTitle, voice: '音色试听', saved: savedZh, restart: savedZh, loaded: '演示已就绪', save: '保存到演示',
+    localAudio: '仅显示文本，不播放声音', previewDone: '朗读文本', play: '预览朗读文本', previewVolume: '预览观众朗读文本', previewId: '按 ID 预览',
+    previewProvider: () => '演示版只显示朗读文本，不向语音服务发送内容。',
+    cloudPreview: '演示使用示例音色，不调用语音服务。',
+    sample: '欢迎来到 B站，今天一起试试 TTS！', getName: '使用示例名称',
+    credentialsMissing: '此示例展示未配置凭据的状态。',
+    logHint: '示例弹幕和播报记录，时间按本地时区显示。',
+    profileHint: '可以尝试填写 UID。演示使用像素头像，不查询真实用户资料。',
+  });
+}
+
 export const messages = {en, 'zh-CN': zhCN};
 export type Locale = keyof typeof messages;
 export const LocaleContext = createContext<Locale>('en');
@@ -492,11 +522,13 @@ export function useMessages() {
   return messages[useContext(LocaleContext)];
 }
 
-const storageKey = 'blivechat-say.locale';
+const storageKey = isDemo ? 'blivechat-say.demo.locale' : 'blivechat-say.locale';
 
 export function readLocale(): Locale {
   try {
-    return window.localStorage.getItem(storageKey) === 'zh-CN' ? 'zh-CN' : 'en';
+    const saved = window.localStorage.getItem(storageKey);
+    if (isDemo && !saved && window.navigator.language.startsWith('zh')) return 'zh-CN';
+    return saved === 'zh-CN' ? 'zh-CN' : 'en';
   } catch {
     return 'en';
   }

@@ -11,6 +11,22 @@
 3. A bounded queue prepares online speech in the background and plays the oldest ready announcement. It skips expired messages and consecutive duplicate chat messages from the same viewer.
 4. The plugin selects a voice using the current settings and detected language. For system voices, LitoMove Live Voices uses `say` or Swift with `AVSpeechSynthesizer` on macOS, and PowerShell with `SpeechSynthesizer` on Windows. The plugin sends text for online synthesis to the selected provider and plays the audio on the blivechat host. [LitoMove Live Voices](https://github.com/litomore-live/voices) · [native-say](https://github.com/LitoMore/native-say)
 
+## Try the static console demo
+
+Explore all six console pages with sample viewers, voices and activity. Change a viewer's voice, try a custom reading in **Voices**, or filter **Activity log** by **System**. The demo shows the text that would be read aloud. It runs entirely in the browser, with no plugin, speech library or API credentials required. Saves last until you refresh the page.
+
+From the repository root with Node.js 24 or newer, run the following commands.
+
+```sh
+npm ci --ignore-scripts
+npm run demo:build
+npm run demo:preview
+```
+
+Open the local URL printed by Vite. The demo uses relative asset URLs and hash links such as `#services`. Serve the contents of `ui/demo-dist/` over HTTP at the site root or a project subpath. The plugin uses a separate build in `ui/dist/`.
+
+To publish on [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages), choose **Settings → Pages → Source → GitHub Actions**. Run **Actions → Publish console demo → Run workflow** on the desired branch. Only that manual workflow publishes the demo.
+
 ## Install and try a voice
 
 You need macOS or Windows, system voices for the languages you want to hear, and a version of blivechat that supports plugin SDK 1.x. LitoMove Live Voices requires Node.js 24 or later. On macOS, install the Xcode Command Line Tools for the Swift helper.

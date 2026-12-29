@@ -1,26 +1,13 @@
+import {cleanText, replaceContent} from './speech-text.js';
 import {userSettings} from './config.js';
 import {announcementLanguage, detectLanguage, hasLocalizedAnnouncement} from './voice-selection.js';
+
+export {cleanText, replaceContent};
 
 // Wire format follows blcsdk/blcsdk/models.py, not the frontend chat protocol.
 export const Command = Object.freeze({HEARTBEAT: 0, INIT: 1, ADMIN: 5, TEXT: 50, GIFT: 51, MEMBER: 52, SUPER_CHAT: 53,
   PROFILE: 'BLIVECHAT_SAY_PROFILE',
   FOLLOW: 'BLIVECHAT_SAY_FOLLOW', ENTER: 'BLIVECHAT_SAY_ENTER', LIKE: 'BLIVECHAT_SAY_LIKE', SHARE: 'BLIVECHAT_SAY_SHARE'});
-
-export function cleanText(text, maxLength) {
-  // Prevent incoming macOS speech directives from changing voice/rate or pausing the queue.
-  const clean = text.replaceAll('[[', '［［').replaceAll(']]', '］］')
-    .replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
-  const characters = Array.from(clean);
-  return characters.length > maxLength ? `${characters.slice(0, maxLength).join('')}…` : clean;
-}
-
-export function replaceContent(text, defaults, overrides) {
-  const readings = overrides ? {...defaults, ...overrides} : defaults;
-  const terms = Object.keys(readings).sort((a, b) => b.length - a.length);
-  if (!terms.length) return text;
-  const pattern = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|');
-  return text.replace(new RegExp(pattern, 'gu'), term => readings[term]);
-}
 
 const announcements = {
   zh: {

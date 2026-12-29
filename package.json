@@ -18,7 +18,9 @@
     "config:init": "node src/index.js --init-config",
     "ui": "node scripts/ui.mjs",
     "ui:dev": "node scripts/ui.mjs --dev",
-    "ui:build": "tsc -p ui && vite build ui"
+    "ui:build": "tsc -p ui && vite build ui",
+    "demo:build": "tsc -p ui && vite build ui --mode demo",
+    "demo:preview": "vite preview ui --mode demo --host 127.0.0.1"
   },
   "dependencies": {
     "native-say": "0.0.4",

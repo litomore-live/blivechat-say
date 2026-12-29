@@ -528,3 +528,28 @@ img.viewer-avatar { display: block; object-fit: cover; }
   .toolbar nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .toolbar nav button { font-size: 11px; padding-inline: 0; }
 }
+
+/* The public demo keeps edits in this page only. */
+.demo-strip { flex: none; background: #dcfbf5; border-bottom: var(--outline); }
+.demo-strip > div {
+  width: min(var(--width), 100% - 2 * var(--gutter)); margin: auto; padding-block: 7px;
+  display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 500;
+}
+.demo-strip strong {
+  padding: 3px 7px; white-space: nowrap; color: white; background: var(--ink);
+  border-radius: 4px; font-size: 12px; letter-spacing: .03em;
+}
+.demo-strip a { display: inline-flex; align-items: center; gap: 5px; color: inherit; font-weight: 650; text-decoration: none; margin-left: auto; }
+.demo-strip a:hover { text-decoration: underline; }
+.demo-reading { display: block; margin-top: 5px; padding: 10px 12px; color: var(--ink); background: #e1fbf6; border-radius: 6px; font-size: 14px; }
+@media (max-width: 590px) {
+  .demo-strip > div { gap: 5px; flex-wrap: wrap; font-size: 12px; }
+  .demo-strip span { order: 1; width: 100%; }
+  .demo-strip strong { font-size: 11px; }
+}
+.demo-credit {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  flex: none; padding-top: 15px; color: var(--muted); font-size: 12px;
+}
+.demo-credit a { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; color: var(--ink); text-decoration: none; }
+.demo-credit a:hover { text-decoration: underline; text-underline-offset: 3px; }

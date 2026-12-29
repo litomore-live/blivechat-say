@@ -1,5 +1,7 @@
 node_modules/
 ui/dist/
+ui/demo-dist/
+ui/blivechat-say-demo.zip
 config.json
 user-voices.json
 *.sqlite3

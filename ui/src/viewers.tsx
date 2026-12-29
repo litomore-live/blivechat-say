@@ -5,7 +5,7 @@ import {Avatar, PixelIcon} from './pixels';
 import {useMessages} from './i18n';
 import {displayVoice, Field, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
 import {PreviewForm, usePreview, type PanelProps} from './panels';
-import {request, type Draft, type Snapshot, type ViewerDraft, type ViewerVoiceState} from './settings';
+import {isDemo, request, type Draft, type Snapshot, type ViewerDraft, type ViewerVoiceState} from './settings';
 import {editViewerVoice, filters, filterViewers, viewerList, type Filter, type Viewer} from './viewer-list';
 
 type Props = PanelProps & {
@@ -24,7 +24,7 @@ function useProfiles(viewers: Viewer[], visible: boolean) {
   const [profiles, setProfiles] = useState(new Map<string, Profile>());
   const names = JSON.stringify(viewers.map(row => row.name));
   useEffect(() => {
-    if (!visible || names === '[]') return;
+    if (isDemo || !visible || names === '[]') return;
     let stopped = false;
     let timer: number;
     async function load() {
@@ -44,6 +44,7 @@ function useProfiles(viewers: Viewer[], visible: boolean) {
 }
 
 function pictureSource(row: Viewer, profile?: Profile) {
+  if (isDemo) return '';
   const manual = row.saved?.bilibiliUid;
   if (manual && (!profile?.avatar || (profile.uid && profile.uid !== manual))) {
     return '/api/viewer-avatar?' + new URLSearchParams({name: row.name, uid: manual});
@@ -57,7 +58,7 @@ function ViewerAvatar({name, uid, src}: {name: string; uid?: string | null; src:
   const picture = src && failed !== src
     ? <img className="viewer-avatar" src={src} loading="lazy" alt="" onError={() => setFailed(src)} />
     : <Avatar name={name} />;
-  if (!uid || !validUid.test(uid)) return picture;
+  if (isDemo || !uid || !validUid.test(uid)) return picture;
   return <a className="viewer-profile" href={`https://space.bilibili.com/${uid}`} target="_blank" rel="noopener noreferrer"
     title={t.profileLink(name)} aria-label={t.profileLink(name)}>
     {picture}<ExternalLink size={13} aria-hidden="true" />

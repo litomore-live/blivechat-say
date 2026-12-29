@@ -1,6 +1,9 @@
 import type {Locale} from './i18n';
 
-class UiError extends Error {
+declare const __STATIC_DEMO__: boolean;
+export const isDemo = typeof __STATIC_DEMO__ !== 'undefined' && __STATIC_DEMO__;
+
+export class UiError extends Error {
   chinese: string;
 
   constructor(english: string, chinese: string) {
@@ -180,6 +183,10 @@ export function settingsUpdate(draft: Draft, snapshot: Snapshot, audioDirty: boo
 }
 
 export async function request<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
+  if (isDemo) {
+    const {demoRequest} = await import('./demo');
+    return demoRequest(path, method, data) as T;
+  }
   const response = await fetch(`/api/${path}`, {
     method,
     headers: data === undefined ? undefined : {'Content-Type': 'application/json'},

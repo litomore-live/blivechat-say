@@ -17,7 +17,7 @@ export type PanelProps = {draft: Draft; change: (update: Partial<Draft>) => void
 
 const playbackSources: PlaybackSource[] = ['native', 'edge', 'fish'];
 
-type PreviewState = {voiceId?: string; text: string; result: 'playing' | 'done' | Error};
+type PreviewState = {voiceId?: string; text: string; reading?: string; result: 'playing' | 'done' | Error};
 
 export function usePreview(draft: Draft, viewer?: {name: string; voice: string; playbackGain?: number}) {
   const [state, setState] = useState<PreviewState>();
@@ -34,8 +34,8 @@ export function usePreview(draft: Draft, viewer?: {name: string; voice: string; 
       const settings = previewSettings(draft, fish ? voiceId?.slice(5) : undefined);
       if (!fish && voiceId !== undefined) settings.default.voice = voiceId;
       const users = viewer && {[viewer.name]: {voice: viewer.voice || undefined, playbackGain: viewer.playbackGain}};
-      await request('preview', 'POST', {text, author: viewer?.name, settings: {...settings, users}});
-      setState({voiceId, text, result: 'done'});
+      const {reading} = await request<{reading?: string}>('preview', 'POST', {text, author: viewer?.name, settings: {...settings, users}});
+      setState({voiceId, text, reading, result: 'done'});
     } catch (error) {
       setState({voiceId, text, result: error as Error});
     }
@@ -50,7 +50,7 @@ export function PreviewResult({state, text, voiceId}: {state?: PreviewState; tex
   const locale = useContext(LocaleContext);
   if (!state || state.voiceId !== voiceId || state.text !== text || state.result === 'playing') return null;
   return state.result === 'done'
-    ? <p className="success" role="status">{messages[locale].previewDone}</p>
+    ? <p className="success" role="status">{messages[locale].previewDone}{state.reading && <bdi className="demo-reading">{state.reading}</bdi>}</p>
     : <p className="field-error" role="alert">{errorText(state.result, locale)}</p>;
 }
 
