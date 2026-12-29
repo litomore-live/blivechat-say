@@ -1,4 +1,5 @@
 import {isDemo} from './settings.ts';
+import {demoMeta} from './demo-meta.ts';
 import {createContext, useContext} from 'react';
 
 const en = {
@@ -536,7 +537,13 @@ export function readLocale(): Locale {
 
 export function setDocumentLocale(locale: Locale) {
   window.document.documentElement.lang = locale;
-  window.document.title = `blivechat-say · ${messages[locale].title}`;
+  if (isDemo) {
+    const {title, description} = demoMeta[locale];
+    window.document.title = title;
+    window.document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+  } else {
+    window.document.title = `blivechat-say · ${messages[locale].title}`;
+  }
   try {
     window.localStorage.setItem(storageKey, locale);
   } catch {

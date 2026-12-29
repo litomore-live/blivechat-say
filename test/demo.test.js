@@ -80,3 +80,24 @@ test('demo history filters failures, time ranges and older entries', () => {
   assert.equal(demo('history?from=' + (now - 90000)).entries.length, 1);
   assert.equal(demo('history?until=' + (now - 3600000)).entries.length, 2);
 });
+
+test('the built demo exposes its search and sharing metadata before JavaScript runs', async () => {
+  const {build} = await import('vite');
+  const {output} = await build({root: 'ui', mode: 'demo', build: {write: false}, logLevel: 'error'});
+  const html = output.find(file => file.fileName === 'index.html').source;
+  const url = 'https://litomore-live.github.io/blivechat-say/';
+  const image = output.find(file => file.fileName === 'social-preview.png');
+  const png = Buffer.from(image.source);
+  const app = JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/u)[1]);
+  assert.equal(app.url, url);
+  assert.equal(app.image, url + image.fileName);
+  assert(html.includes(`<link rel="canonical" href="${url}"`));
+  assert(html.includes(`<meta name="description" content="${app.description}"`));
+  assert(html.includes(`property="og:url" content="${url}"`));
+  assert(html.includes(`property="og:image" content="${app.image}"`));
+  assert(html.includes(`property="og:image:width" content="${png.readUInt32BE(16)}"`));
+  assert(html.includes(`property="og:image:height" content="${png.readUInt32BE(20)}"`));
+  assert(html.includes('name="twitter:card" content="summary_large_image"'));
+  assert(html.includes(`name="twitter:image" content="${app.image}"`));
+  assert.match(html, /<noscript>[\s\S]*Bilibili Live[\s\S]*弹幕[\s\S]*<\/noscript>/u);
+});

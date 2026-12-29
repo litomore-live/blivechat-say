@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/pages.yml
       - config.example.json
+      - docs/social-preview.png
       - package.json
       - package-lock.json
       - src/providers.js
