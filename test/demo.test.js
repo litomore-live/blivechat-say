@@ -6,7 +6,11 @@ import {previewSettings, settingsUpdate, toDraft} from '../ui/src/settings.ts';
 test('the demo has an isolated voice catalog and no fallback to a running plugin', () => {
   const demo = createDemo();
   const {providers, config} = demo('settings');
-  assert.equal(providers.length, 9);
+  const mimo = providers.find(item => item.id === 'mimo');
+  assert.deepEqual(mimo.missing, ['MIMO_API_KEY']);
+  assert(mimo.presetsOnly);
+  assert(mimo.voices.some(voice => voice.name === 'mimo:冰糖'));
+  assert.equal(config.providerTimeoutSeconds.mimo, 30);
   assert(providers.every(provider => provider.id === 'fish' || provider.voices.length));
   assert(demo('voices').length > 0);
   assert(demo('voices?source=edge').every(voice => voice.name.startsWith('edge:')));

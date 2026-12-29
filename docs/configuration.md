@@ -47,11 +47,11 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `maxQueueSize` | `5` | Maximum number of waiting announcements, including those being synthesized and excluding the one playing. When full, the queue drops the oldest waiting item. |
 | `maxAgeSeconds` | `30` | Skip announcements that have waited longer than this many seconds. |
 | `voiceCommandProviders` | `["native", "edge"]` | Services allowed with `/voice`. Use `native`, `edge` or IDs from `enabledProviders`. Fish Audio has its own setting below. |
-| `enabledProviders` | `[]` | Enable any of `google`, `azure`, `elevenlabs`, `xfyun`, `volc`, `tencent`, `aliyun` and `minimax`. |
+| `enabledProviders` | `[]` | Enable any of `google`, `azure`, `elevenlabs`, `xfyun`, `volc`, `tencent`, `aliyun`, `minimax` and `mimo`. |
 | `customProviderVoices` | `[]` | Extra voice IDs with their provider prefixes, such as `azure:zh-CN-XiaoyiNeural`. |
 | `fishAudioEnabled` | `true` | Turn off Fish Audio without deleting saved voices or changing viewer assignments. |
 | `providerVoiceNames` | `{}` | Optional names for entries in `customProviderVoices`, keyed by the full voice ID. |
-| `providerTimeoutSeconds` | 30 per service | Per-request timeouts in whole seconds for `edge` and the eight services in `enabledProviders`. Override individual defaults with an object such as `{"azure": 45, "edge": 15}`. |
+| `providerTimeoutSeconds` | 30 per service | Per-request timeouts in whole seconds for `edge` and the services in `enabledProviders`. Override individual defaults with an object such as `{"azure": 45, "edge": 15}`. |
 | `fishAudioTimeoutSeconds` | `60` | Maximum time in whole seconds for each Fish Audio synthesis request. Must be positive. Voice name lookups keep their separate 8-second timeout. |
 | `maxLength` | `120` | Truncate each announcement to this many characters and append an ellipsis if it was longer. |
 | `roomIds` | `[]` | An empty array includes all rooms. Use a list such as `[123456]` to select specific rooms. |

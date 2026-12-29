@@ -66,6 +66,7 @@ type Config = {
 };
 
 export type Provider = {
+  presetsOnly?: boolean;
   id: string; name: string; model: string; docs: string; env: string[]; missing: string[]; voices: Voice[];
 };
 

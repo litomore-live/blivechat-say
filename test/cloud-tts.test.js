@@ -113,6 +113,14 @@ for (const id of cloudSources.filter(key => key !== 'xfyun')) {
           assert.equal(data.voice_setting.voice_id, key);
           assert.equal(data.text, text);
           return Response.json({base_resp: {status_code: 0}, data: {audio: mp3.toString('hex')}});
+        case 'mimo':
+          assert.equal(url, 'https://api.xiaomimimo.com/v1/chat/completions');
+          assert.equal(headers['api-key'], 'test');
+          assert.equal(data.model, 'mimo-v2.5-tts');
+          assert.equal(data.stream, false);
+          assert.deepEqual(data.messages, [{role: 'assistant', content: text}]);
+          assert.deepEqual(data.audio, {voice: key, format: 'mp3'});
+          return Response.json({choices: [{message: {audio: {data: b64}}}]});
         case 'elevenlabs':
           assert(url.endsWith('/' + key));
           assert.equal(data.text, text);
@@ -133,6 +141,27 @@ for (const id of cloudSources.filter(key => key !== 'xfyun')) {
     assert.deepEqual(await synthesizeCloud(text, {voice}, signal, {env, request}), mp3);
   });
 }
+
+test('MiMo accepts Chinese presets, rejects unsupported IDs and keeps credentials private', async () => {
+  const voice = 'mimo:冰糖';
+  const info = providerInfo({MIMO_API_KEY: 'sample-secret'}).find(item => item.id === 'mimo');
+  assert.deepEqual(info.missing, []);
+  assert(!JSON.stringify(info).includes('sample-secret'));
+  assert.equal(info.voices.length, 9);
+  assert(validCloudVoice(voice));
+  let calls = 0;
+  const request = async (url, {body}) => {
+    calls++;
+    assert.equal(JSON.parse(body).audio.voice, '冰糖');
+    return Response.json({choices: [{message: {content: 'sample-secret'}}]});
+  };
+  await assert.rejects(synthesizeCloud(text, {voice}, signal, {env: {}, request}), /MIMO_API_KEY/u);
+  await assert.rejects(synthesizeCloud(text, {voice: 'mimo:custom'}, signal, {env, request}), /UnknownVoice/u);
+  assert.equal(calls, 0);
+  await assert.rejects(synthesizeCloud(text, {voice}, signal, {env, request}), error =>
+    error.message.includes('MissingAudio') && !error.message.includes('sample-secret'));
+  assert.equal(calls, 1);
+});
 
 test('iFLYTEK joins WebSocket packets until status 2 and terminates on cancellation', async () => {
   let socket;

@@ -52,6 +52,17 @@ async function minimax({post, keys: [key], voice, text}) {
   return Buffer.from(data.audio, 'hex');
 }
 
+async function mimo({post, keys: [key], voice, text}) {
+  const response = await post('https://api.xiaomimimo.com/v1/chat/completions', {'api-key': key}, {
+    model: providers.mimo.model, stream: false, audio: {format: 'mp3', voice},
+    messages: [{role: 'assistant', content: text}],
+  });
+  const {choices} = await response.json();
+  const data = choices?.[0]?.message?.audio?.data;
+  if (typeof data !== 'string' || !data) failed('MissingAudio');
+  return base64(data);
+}
+
 async function aliyun({post, keys: [appkey, token], voice, text}) {
   return mp3(await post('https://nls-gateway-cn-shanghai.aliyuncs.com/stream/v1/tts', {},
     {appkey, token, voice, text, format: 'mp3', sample_rate: 16000}));
@@ -125,7 +136,7 @@ function xfyun({keys: [app_id, password], voice, text, signal, Socket}) {
   });
 }
 
-const adapters = {google, azure, elevenlabs, minimax, aliyun, volc, tencent, xfyun};
+const adapters = {google, azure, elevenlabs, minimax, mimo, aliyun, volc, tencent, xfyun};
 
 export async function synthesizeCloud(text, {voice, timeoutSeconds}, parent, {env = process.env, request = fetch, Socket = WebSocket} = {}) {
   if (!validCloudVoice(voice)) failed('UnknownVoice');

@@ -88,6 +88,10 @@ func (c *console) serviceEditor(p provider) {
 		}
 	})
 	group(p.Name+"  ·  "+p.Model, func() {
+		if id == "mimo" {
+			ui.Text(c.t("限时免费，需使用小米 MiMo 普通 API Key。同一账号下该模型每分钟最多 100 次请求，仅支持预置音色。",
+				"Free for a limited time with a standard MiMo API key. Up to 100 requests per minute per account for this model. Preset voices only.")).Style(note)
+		}
 		if len(p.Env) > 0 {
 			title := c.t("启用服务（保存后生效）", "Enable service on save")
 			if fish {
@@ -159,7 +163,7 @@ func (c *console) serviceEditor(p provider) {
 			ui.Text(c.t("启用服务并配置凭据后可试听。", "Enable this service and configure credentials to preview.")).Style(note)
 		})
 	})
-	if len(p.Env) > 0 {
+	if len(p.Env) > 0 && !p.PresetsOnly {
 		c.customVoices(p, choice)
 	}
 }

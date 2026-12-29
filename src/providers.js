@@ -45,6 +45,12 @@ export const providers = {
     docs: 'https://platform.minimax.cn/docs/api-reference/speech-t2a-http',
     presets: [['male-qn-qingse', '青涩青年'], ['Chinese (Mandarin)_Warm_Bestie', '温暖闺蜜']],
   },
+  mimo: {
+    name: 'Xiaomi MiMo', model: 'mimo-v2.5-tts', env: ['MIMO_API_KEY'],
+    docs: 'https://mimo.mi.com/docs/zh-CN/api/audio/tts-post',
+    presetsOnly: true,
+    presets: ['mimo_default', '冰糖', '茉莉', '苏打', '白桦', 'Mia', 'Chloe', 'Milo', 'Dean'].map(key => [key, key]),
+  },
 };
 
 export const cloudSources = Object.keys(providers).filter(id => id !== 'fish');
@@ -60,6 +66,7 @@ export function validCloudVoice(voice) {
   const id = cloudSource(voice);
   if (!id) return false;
   const key = voice.slice(id.length + 1);
+  if (providers[id].presetsOnly) return providers[id].presets.some(([preset]) => key === preset);
   if (id === 'tencent') return /^[1-9]\d{0,9}$/u.test(key);
   if (id === 'azure' || id === 'google') return /^[a-z]{2,3}-[A-Z]{2}-[a-zA-Z0-9_-]{1,120}$/u.test(key);
   if (id === 'minimax') return /^[\p{L}0-9_(). -]{1,128}$/u.test(key) && key.trim() === key;
@@ -83,8 +90,9 @@ export function missingCredentials(id, env = process.env) {
   return providers[id].env.filter(key => !env[key]?.trim());
 }
 
-export function providerInfo() {
-  return Object.entries(providers).map(([id, {name, model, env, docs}]) => ({
-    id, name, model, env, docs, missing: missingCredentials(id), voices: id === 'fish' ? [] : providerVoices(id),
+export function providerInfo(environment = process.env) {
+  return Object.entries(providers).map(([id, {name, model, env, docs, presetsOnly = false}]) => ({
+    id, name, model, env, docs, presetsOnly, missing: missingCredentials(id, environment),
+    voices: id === 'fish' ? [] : providerVoices(id),
   }));
 }

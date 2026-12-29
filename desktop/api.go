@@ -23,6 +23,7 @@ type voice struct {
 }
 type provider struct {
 	ID, Name, Model, Docs string
+	PresetsOnly           bool
 	Env, Missing          []string
 	Voices                []voice
 }

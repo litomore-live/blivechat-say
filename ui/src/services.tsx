@@ -18,19 +18,22 @@ const descriptions: Record<string, [string, string]> = {
   tencent: ['One-time trial pack for eligible voices. Check the console before enabling pay-as-you-go.', '可领取一次性限时资源包。请确认音色适用范围及后付费设置。'],
   aliyun: ['Limited trial. Use a Shanghai project and renew your token when it expires.', '限期试用。使用上海地域项目，访问令牌过期后需要更新。'],
   minimax: ['Pay as you go in mainland China. No recurring free API quota confirmed.', '国内站按量付费，未确认有固定免费 API 额度。'],
+  mimo: ['Free for a limited time with a standard MiMo API key. Up to 100 requests per minute per account for this model. Preset voices only.',
+    '限时免费，需使用小米 MiMo 普通 API Key。同一账号下该模型每分钟最多 100 次请求，仅支持预置音色。'],
 };
 
 function estimate(id: string, sample: string, zh: boolean) {
   const count = Array.from(sample).length;
   const weighted = count + (sample.match(/\p{Script=Han}/gu)?.length ?? 0);
   const units = (n: number, cn: string, en: string) => n + ' ' + (zh ? cn : en);
+  if (id === 'mimo') return sample.trim() ? units(1, '次请求', 'request') : units(0, '次请求', 'requests');
   if (id === 'fish') return units(new TextEncoder().encode(sample).length, '字节', 'bytes');
   if (id === 'elevenlabs') return units(count ? Math.max(1, count / 2) : 0, '积分', 'credits');
   if (id === 'xfyun' || id === 'aliyun') return units(id === 'aliyun' ? Math.ceil(weighted / 100) : Number(count > 0), '次', 'calls');
   return units(['azure', 'minimax'].includes(id) ? weighted : count, '字符', 'characters');
 }
 
-const names: Record<string, string> = {volc: '火山引擎', xfyun: '科大讯飞', tencent: '腾讯云', aliyun: '阿里云'};
+const names: Record<string, string> = {volc: '火山引擎', xfyun: '科大讯飞', tencent: '腾讯云', aliyun: '阿里云', mimo: '小米 MiMo'};
 type Props = PanelProps & {snapshot: Snapshot; voices: VoiceOptions; toggleFish: (enabled: boolean) => void};
 
 export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Props) {
@@ -149,7 +152,7 @@ export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Pro
             <code>{command}</code>
             <CopyButton key={command} text={command} label={t.copyCommand} confirmation={t.commandCopied} />
           </div>}
-          {!noCredentials && <CustomVoices key={id} service={service} draft={draft} change={change}
+          {!noCredentials && !service.presetsOnly && <CustomVoices key={id} service={service} draft={draft} change={change}
             selectedVoice={voice} sample={sample} preview={preview} canPlay={!previewHint && !preview.playing && !!sample.trim()}
             selectVoice={key => setChoices({...choices, [id]: key})} />}
           <Field label={t.sampleText}><textarea rows={2} value={sample} onChange={event => setSample(event.target.value)} /></Field>

@@ -25,7 +25,8 @@
     "volc": 30,
     "tencent": 30,
     "aliyun": 30,
-    "minimax": 30
+    "minimax": 30,
+    "mimo": 30
   },
   "fishAudioEnabled": true,
   "fishAudioTimeoutSeconds": 60,

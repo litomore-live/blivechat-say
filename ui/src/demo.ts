@@ -1,5 +1,5 @@
 import defaults from '../../config.example.json' with {type: 'json'};
-import {providers, providerVoices, validCloudVoice} from '../../src/providers.js';
+import {providerInfo, validCloudVoice} from '../../src/providers.js';
 import {cleanText, replaceContent} from '../../src/speech-text.js';
 import {UiError, type Snapshot, type ViewerVoiceState, type Voice, type settingsUpdate} from './settings.ts';
 
@@ -26,10 +26,7 @@ function sampleSettings(): Snapshot {
   return {
     path: '', platform: 'darwin', revision: '0', audioRevision: '0',
     // Only the public catalog is shared with the plugin. Credential states are fictional.
-    providers: Object.entries(providers).map(([id, {name, model, env, docs}]) => ({
-      id, name, model, env, docs, missing: ['fish', 'azure', 'google'].includes(id) ? [] : env,
-      voices: id === 'fish' ? [] : providerVoices(id),
-    })),
+    providers: providerInfo({}).map(item => ['fish', 'azure', 'google'].includes(item.id) ? {...item, missing: []} : item),
     config: {
       ...structuredClone(defaults),
       default: {...defaults.default, voice: 'Tingting', playbackGains: {native: 1, edge: 0.9, fish: 1},

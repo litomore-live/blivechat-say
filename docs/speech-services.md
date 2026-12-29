@@ -25,18 +25,25 @@ For cloud services, set the environment variables listed below in the process th
 | [Tencent Cloud TextToVoice](https://cloud.tencent.com/document/product/1073/37995) | `TENCENTCLOUD_SECRET_ID`, `TENCENTCLOUD_SECRET_KEY` | `tencent:101001` |
 | [Alibaba Cloud NLS](https://help.aliyun.com/zh/isi/user-guide/restful-api-3) | `ALIYUN_NLS_APP_KEY`, `ALIYUN_NLS_TOKEN` (Shanghai, renew when expired) | `aliyun:xiaoyun` |
 | [MiniMax China](https://platform.minimax.cn/docs/api-reference/speech-t2a-http) | `MINIMAX_API_KEY` | `minimax:male-qn-qingse` |
+| [Xiaomi MiMo](https://mimo.mi.com/docs/zh-CN/api/audio/tts-post) | `MIMO_API_KEY` (standard API key) | `mimo:冰糖` |
 
-The eight services below Fish Audio in the table start disabled. To use one, enable it in **Services** and save. Pick a preset or enter a custom voice ID without the provider prefix. Preview it, set it as the default or assign it under **Viewers**, then save your changes. These eight services use each provider’s default speaking rate.
+The services below Fish Audio in the table start disabled. To use one, enable it in **Services** and save. Pick a preset or, where supported, enter a custom voice ID without the provider prefix. Preview it, set it as the default or assign it under **Viewers**, then save your changes. These services use each provider’s default speaking rate.
+
+## Use Xiaomi MiMo
+
+Create a standard API key in the [MiMo console](https://mimo.mi.com/platform/console). Set `MIMO_API_KEY` on the host and restart it. Under **Services** → **Xiaomi MiMo**, enable the service and save. The `mimo-v2.5-tts` model accepts preset voices only. Select one to preview it. To let viewers use commands such as `/voice mimo:冰糖`, enable chat selection for MiMo and save.
+
+Xiaomi lists this model as [free for a limited time](https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go). Check the current offer before broadcasting. The [rate limit](https://mimo.mi.com/docs/zh-CN/api/guidance/rate-limit) is 100 requests per minute for this model across all keys on the account. Each synthesis request counts once, even for a short chat message. Previews share this limit.
 
 ## Custom voices and chat commands
 
 Under **Preview** → **Manage custom voice IDs**, enter a voice ID and an optional display name. You can paste the ID with or without its service prefix. Choose **Preview by ID** to try it with the current preview text before adding it. Choose **Add voice**, then **Save settings** to keep it. Selecting a saved entry changes the preview voice. Removing it leaves existing assignments intact. System voices and Edge use their own voice directories.
 
-Each service has its own `/voice` switch for viewers and the broadcaster. Chat selection starts off for all nine services that need credentials. System voices and Microsoft Edge keep their existing default of allowing chat selection. Turning off chat selection leaves current assignments, previews and console controls available.
+Each service has its own `/voice` switch for viewers and the broadcaster. Chat selection starts off for all services that need credentials. System voices and Microsoft Edge keep their existing default of allowing chat selection. Turning off chat selection leaves current assignments, previews and console controls available.
 
 ## Synthesis and queue limits
 
-Under **Synthesis and queue limits**, **Synthesis timeout** applies to a single request for the selected online service. Fish Audio defaults to 60 seconds. Edge and the eight other providers default to 30 seconds each. Previews use edits immediately. Save settings to apply them to new live announcements.
+Under **Synthesis and queue limits**, **Synthesis timeout** applies to a single request for the selected online service. Fish Audio defaults to 60 seconds. Edge and all other providers default to 30 seconds each. Previews use edits immediately. Save settings to apply them to new live announcements.
 
 **Queue wait for all voices** is shared across all services and matches **Events** → **Speech queue** → **Maximum wait**. It includes synthesis and waiting for earlier audio to finish. Previews skip this queue. If synthesis can take 40 seconds, try a 60-second service timeout and a 75-second queue wait.
 
