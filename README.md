@@ -58,7 +58,15 @@ For cloud services, set the environment variables listed below in the process th
 | [Alibaba Cloud NLS](https://help.aliyun.com/zh/isi/user-guide/restful-api-3) | `ALIYUN_NLS_APP_KEY`, `ALIYUN_NLS_TOKEN` (Shanghai, renew when expired) | `aliyun:xiaoyun` |
 | [MiniMax China](https://platform.minimax.cn/docs/api-reference/speech-t2a-http) | `MINIMAX_API_KEY` | `minimax:male-qn-qingse` |
 
-The eight services below Fish Audio in the table start disabled. Choose a service, enable it and save. Pick a preset or enter a custom voice ID without the provider prefix. Preview it, set it as the default or assign it under **Viewers**, then save your changes. Only the console can assign these eight services. The chat command `/voice` cannot select them. They use the provider's default speaking rate and a 30-second synthesis timeout.
+The eight services below Fish Audio in the table start disabled. Choose a service, enable it and save. Pick a preset or enter a custom voice ID without the provider prefix. Preview it, set it as the default or assign it under **Viewers**, then save your changes. They use the provider's default speaking rate.
+
+Under **Preview** → **Manage custom voice IDs**, enter a voice ID and an optional display name. You can paste the ID with or without its service prefix. Choose **Preview by ID** to try it with the current preview text before adding it. Choose **Add voice**, then **Save settings** to keep it. Selecting a saved entry changes the preview voice. Removing it leaves existing assignments intact. System voices and Edge use their own voice directories.
+
+Under **Synthesis and queue limits**, **Synthesis timeout** applies to a single request for the selected online service. Fish Audio defaults to 60 seconds. Edge and the eight other providers default to 30 seconds each. Previews use edits immediately. Save settings to apply them to new live announcements.
+
+**Queue wait for all voices** is shared across all services and matches **Events** → **Speech queue** → **Maximum wait**. It includes synthesis and waiting for earlier audio to finish. Previews skip this queue. If synthesis can take 40 seconds, try a 60-second service timeout and a 75-second queue wait.
+
+Each service has its own `/voice` switch for viewers and the broadcaster. Chat selection starts off for all nine services that need credentials. System voices and Microsoft Edge keep their existing default of allowing chat selection. Turning off chat selection leaves current assignments, previews and console controls available.
 
 Turning a service off preserves assignments and routes speech to the global voice or the system default. Missing credentials trigger local system speech for live announcements. Invalid credentials, expired tokens and provider errors appear in the activity log. The preview estimate counts the sample before readings and length limits. It does not check your balance or enforce a free tier. Online speech sends the announcement to the selected provider and can incur charges, including previews. Check trial eligibility, billing and broadcast rights before going live.
 
@@ -68,9 +76,7 @@ Set `FISH_AUDIO_S3_PRO_FREE_API_KEY` in the environment of the process that star
 
 Under **Services** → **Fish Audio**, turn off **Enable Fish Audio** to route Fish Audio announcements and viewer previews to the global default voice. If the default also uses Fish Audio, the system default takes over. The switch saves immediately and leaves other edits unsaved. Announcements already playing finish normally. Queued Fish Audio messages switch to the fallback voice, including those still being synthesized. Turn Fish Audio back on to resume using the saved assignments.
 
-Edit **Preview text** and choose **Preview** beside any voice to compare them using the same words. You can also paste a Model ID and choose **Preview by ID** before adding it. Previews leave the default voice and viewer assignments unchanged. While Fish Audio is off, library previews, online name lookups and Fish Audio selections via `/voice` are disabled.
-
-**Fish Audio synthesis timeout** limits each synthesis request for previews and live speech. Previews use your edits immediately. For live speech, **Queue wait for all voices** also includes time spent waiting for synthesis and playback. This is the same setting as **Events** → **Speech queue** → **Maximum wait**. If synthesis takes 40 seconds, try a 60-second timeout and a 75-second queue wait. Choose **Save settings** to apply both values to new announcements.
+Open **Manage custom voice IDs** and paste a 32-digit hexadecimal Model ID. While Fish Audio is off, previews, online name lookups and Fish Audio selections via `/voice` are disabled.
 
 To reuse a voice, choose **Get name** to fill in its Fish Audio title or enter a display name yourself, then choose **Add voice**. Saved voices appear in the default and viewer voice pickers. Existing assignments keep their Model IDs and appear as custom voices after removal from the library. [Fish Audio Get Model API](https://docs.fish.audio/api-reference/endpoint/model/get-model)
 
@@ -114,7 +120,7 @@ Use `npm run ui:dev` for Vite hot updates and `npm run ui:build` to type-check a
 
 Open [Activity log](http://127.0.0.1:3210/#history) to review messages, gifts, other room events and plugin connection or playback failures. Select **Chat only** for regular text messages. Combine an event type with a nickname or message search and a local time range. The end time includes the entire selected minute. The newest page refreshes every three seconds while you are at the top and no end time is set. Each page holds up to 50 entries.
 
-Select **System** to see why a live announcement failed. Fish Audio synthesis timeouts and queue wait timeouts show which limit was reached, in seconds. Search by viewer, original message or error reason. For events without a message, the log shows the announcement text. Older failure entries have no details.
+Select **System** to see why a live announcement failed. Service synthesis timeouts and queue wait timeouts show which limit was reached, in seconds. Search by viewer, original message or error reason. For events without a message, the log shows the announcement text. Older failure entries have no details.
 
 Recording starts when the updated plugin connects to blivechat. The plugin saves original messages for rooms selected by `roomIds`, including repeated messages, voice commands and messages muted by speech settings. It excludes mirrored and plugin-generated messages. Opening the standalone console lets you read existing history while the plugin is offline. Earlier messages that were never recorded cannot be recovered.
 
@@ -216,9 +222,12 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `ignoredEnterUsers` | `[]` | Skip room-entry announcements for these exact display names. |
 | `maxQueueSize` | `5` | Maximum number of waiting announcements, including those being synthesized and excluding the one playing. When full, the queue drops the oldest waiting item. |
 | `maxAgeSeconds` | `30` | Skip announcements that have waited longer than this many seconds. |
+| `voiceCommandProviders` | `["native", "edge"]` | Services allowed with `/voice`. Use `native`, `edge` or IDs from `enabledProviders`. Fish Audio has its own setting below. |
 | `enabledProviders` | `[]` | Enable any of `google`, `azure`, `elevenlabs`, `xfyun`, `volc`, `tencent`, `aliyun` and `minimax`. |
 | `customProviderVoices` | `[]` | Extra voice IDs with their provider prefixes, such as `azure:zh-CN-XiaoyiNeural`. |
 | `fishAudioEnabled` | `true` | Turn off Fish Audio without deleting saved voices or changing viewer assignments. |
+| `providerVoiceNames` | `{}` | Optional names for entries in `customProviderVoices`, keyed by the full voice ID. |
+| `providerTimeoutSeconds` | 30 per service | Per-request timeouts in whole seconds for `edge` and the eight services in `enabledProviders`. Override individual defaults with an object such as `{"azure": 45, "edge": 15}`. |
 | `fishAudioTimeoutSeconds` | `60` | Maximum time in whole seconds for each Fish Audio synthesis request. Must be positive. Voice name lookups keep their separate 8-second timeout. |
 | `maxLength` | `120` | Truncate each announcement to this many characters and append an ellipsis if it was longer. |
 | `roomIds` | `[]` | An empty array includes all rooms. Use a list such as `[123456]` to select specific rooms. |
@@ -242,7 +251,7 @@ When 小明 selects 彬彬, the plugin announces “小明换成了彬彬的声�
 
 The broadcaster in `ownerRoomId` can send `/voice @小明 Siri 2 粤语` to change 小明’s current voice, even if 小明 has used the full daily allowance. Put double quotes around names containing spaces, as in `/voice @"User Name" 彬彬`. Use the original display name. This command preserves the viewer’s used count and they can choose again with their remaining allowance. The plugin checks the room number and the SDK’s room-owner role.
 
-Enable **Allow Fish Audio with /voice** under **Voice rules** to let viewers and the broadcaster select available Fish Audio voices in chat. Use `/voice fish:<model-id>` for a saved voice or `/voice fish:default` for the built-in Fish Audio voice.
+Under **Services**, choose a service and enable it. Turn on its **Allow … with /voice** switch and save. Select a voice in **Preview** to copy the command, such as `/voice azure:zh-CN-XiaoxiaoNeural` or `/voice fish:default`. For a saved Fish Audio model, use `/voice fish:<model-id>`. Only voices in the host’s catalog are available. A disabled service or denied command leaves the viewer’s voice and allowance unchanged.
 
 The default allowance is three successful changes per day. For example, set `"dailyVoiceChangeLimit": 5` inside `users["小明"]` to give 小明 five changes. The allowance renews at midnight in the host’s time zone. Changing a viewer’s effective limit resets their used count immediately. A viewer with an explicit limit keeps their allowance when the default changes. Invalid IDs and repeat selections cost zero changes.
 

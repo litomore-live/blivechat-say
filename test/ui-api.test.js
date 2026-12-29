@@ -504,7 +504,10 @@ test('service setup saves custom voices without secrets and respects disabled pr
   const draft = toDraft(state.config);
   const voice = 'azure:zh-CN-XiaoyiNeural';
   draft.customProviderVoices = [voice];
+  draft.providerVoiceNames = {[voice]: '小艺'};
+  draft.providerTimeoutSeconds.azure = 45;
   draft.enabledProviders = ['azure'];
+  draft.voiceCommandProviders = ['azure'];
   draft.default.voice = voice;
   draft.voiceChanges = {Alice: {voice, previous: null}};
   const saved = await api('settings', 'PUT', settingsUpdate(draft, state, false));
@@ -513,6 +516,9 @@ test('service setup saves custom voices without secrets and respects disabled pr
   const raw = await readFile(path, 'utf8');
   assert(!raw.includes(key));
   assert.deepEqual(JSON.parse(raw).customProviderVoices, [voice]);
+  assert.deepEqual(saved.data.config.providerVoiceNames, {[voice]: '小艺'});
+  assert.equal(saved.data.config.providerTimeoutSeconds.azure, 45);
+  assert.deepEqual(JSON.parse(raw).voiceCommandProviders, ['azure']);
   const preview = {settings: toConfig(draft), text: 'test'};
   assert.match((await api('preview', 'POST', preview)).data.error, /AZURE_SPEECH_KEY/u);
   const off = toDraft(saved.data.config);

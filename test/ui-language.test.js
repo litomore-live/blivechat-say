@@ -72,3 +72,18 @@ test('Fish Audio previews use the selected model without changing the default or
   draft.fishAudioTimeoutSeconds = null;
   assert.throws(() => toConfig(draft), /Fish Audio synthesis timeout/u);
 });
+
+test('preview and saved settings use independent service deadlines and one global queue limit', () => {
+  const draft = toDraft(validateConfig({}));
+  draft.providerTimeoutSeconds = {...draft.providerTimeoutSeconds, edge: 8, azure: 11};
+  draft.maxAgeSeconds = 35;
+  const preview = previewSettings(draft);
+  assert.equal(preview.providerTimeoutSeconds.edge, 8);
+  assert.equal(preview.providerTimeoutSeconds.azure, 11);
+  assert.equal(preview.providerTimeoutSeconds.minimax, 30);
+  const saved = toConfig(draft);
+  assert.deepEqual(preview.providerTimeoutSeconds, saved.providerTimeoutSeconds);
+  assert.equal(saved.maxAgeSeconds, 35);
+  draft.providerTimeoutSeconds.azure = null;
+  assert.throws(() => toConfig(draft), /azure synthesis timeout/u);
+});

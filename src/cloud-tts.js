@@ -1,5 +1,6 @@
 import {createHash, createHmac, randomUUID} from 'node:crypto';
 import WebSocket from 'ws';
+import example from '../config.example.json' with {type: 'json'};
 import {LocalizedError} from './localized-error.js';
 import {cloudSource, missingCredentials, providers, validCloudVoice} from './providers.js';
 
@@ -126,14 +127,15 @@ function xfyun({keys: [app_id, password], voice, text, signal, Socket}) {
 
 const adapters = {google, azure, elevenlabs, minimax, aliyun, volc, tencent, xfyun};
 
-export async function synthesizeCloud(text, {voice}, parent, {env = process.env, request = fetch, Socket = WebSocket} = {}) {
+export async function synthesizeCloud(text, {voice, timeoutSeconds}, parent, {env = process.env, request = fetch, Socket = WebSocket} = {}) {
   if (!validCloudVoice(voice)) failed('UnknownVoice');
   const id = cloudSource(voice);
   const provider = providers[id];
   const key = voice.slice(id.length + 1);
   const missing = missingCredentials(id, env);
   if (missing.length) throw new LocalizedError('Set ' + missing.join(', '), '请设置环境变量 ' + missing.join('、'));
-  const signal = AbortSignal.any([parent, AbortSignal.timeout(30000)]);
+  const seconds = timeoutSeconds ?? example.providerTimeoutSeconds[id];
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(seconds * 1000)]);
   signal.throwIfAborted();
   async function post(url, headers, body) {
     const response = await request(url, {
@@ -153,11 +155,12 @@ export async function synthesizeCloud(text, {voice}, parent, {env = process.env,
     return audio;
   } catch (error) {
     parent.throwIfAborted();
+    if (signal.aborted) {
+      throw new LocalizedError(`${provider.name} timed out after ${seconds} seconds.`, `${provider.name} 合成超时（${seconds} 秒）`);
+    }
     if (error instanceof LocalizedError) {
       throw new LocalizedError(provider.name + ' · ' + error.english, provider.name + ' · ' + error.message);
     }
-    throw signal.aborted
-      ? new LocalizedError(provider.name + ' timed out after 30 seconds.', provider.name + ' 合成超时（30 秒）')
-      : new LocalizedError(provider.name + ' connection or audio error.', provider.name + ' 连接异常或音频格式错误');
+    throw new LocalizedError(provider.name + ' connection or audio error.', provider.name + ' 连接异常或音频格式错误');
   }
 }

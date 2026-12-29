@@ -21,8 +21,8 @@ export async function configuredVoices(config) {
   const hasEdge = preferred.some(voice => voice?.startsWith('edge:'));
   const saved = config.fishAudioVoices;
   const fish = [...preferred.filter(isFishVoice), ...Object.keys(saved).map(id => `fish:${id}`)];
-  const online = fish.length ? [...new Set([defaultFishVoice, ...fish])]
-    .map(voice => fishVoice(voice, saved[voice.slice(5).toLowerCase()])) : [];
+  const online = [...new Set([defaultFishVoice, ...fish])]
+    .map(voice => fishVoice(voice, saved[voice.slice(5).toLowerCase()]));
   const extra = [...(config.customProviderVoices ?? []), ...preferred];
-  return [...await listVoices(hasEdge ? 'all' : 'native'), ...online, ...cloudSources.flatMap(id => providerVoices(id, extra))];
+  return [...await listVoices(hasEdge ? 'all' : 'native'), ...online, ...cloudSources.flatMap(id => providerVoices(id, extra, config.providerVoiceNames))];
 }

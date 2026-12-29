@@ -1,9 +1,10 @@
 import {useContext, useRef, useState} from 'react';
-import {AudioLines, Check, Plus, Trash2, ChevronRight, Cloud, ExternalLink, Headphones, KeyRound, Monitor, Play, Radio, Settings2} from 'lucide-react';
+import {AudioLines, Check, Clock3, Plus, Trash2, ChevronRight, Cloud, ExternalLink, Headphones, KeyRound, Monitor, Play, Radio, Settings2} from 'lucide-react';
 import {LocaleContext, messages} from './i18n';
-import {Field, Switch, type VoiceOptions} from './fields';
-import {Card, FishAudioModels, PreviewResult, usePreview, type PanelProps} from './panels';
-import type {Provider, Snapshot} from './settings';
+import {CopyButton} from './copy-name';
+import {Field, NumberField, Switch, type VoiceOptions} from './fields';
+import {Card, PreviewResult, usePreview, type PanelProps} from './panels';
+import {errorText, request, type Provider, type Snapshot} from './settings';
 
 const descriptions: Record<string, [string, string]> = {
   native: ['Installed voices speak locally. No account or network needed.', '使用本机已安装的语音，无需注册或联网。'],
@@ -39,7 +40,6 @@ export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Pro
   const [selected, select] = useState('fish');
   const [customSample, setSample] = useState<string>();
   const sample = customSample ?? t.sample;
-  const [custom, setCustom] = useState('');
   const detail = useRef<HTMLDivElement>(null);
   const [choices, setChoices] = useState<Record<string, string>>({});
   const local: Provider = {id: 'native', name: t.native, model: snapshot.platform === 'win32' ? 'Windows' : 'macOS',
@@ -53,16 +53,21 @@ export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Pro
   const {id, name, model, env, missing, docs} = service;
   const fish = id === 'fish';
   const noCredentials = !env.length;
-  const customKey = id + ':' + custom.trim();
-  const exists = service.voices.some(voice => voice.name === customKey);
+  const timeout = fish ? draft.fishAudioTimeoutSeconds : draft.providerTimeoutSeconds[id];
+  const shortWait = draft.maxAgeSeconds !== null && timeout !== null && draft.maxAgeSeconds < timeout;
   const enabled = (key: string) => key === 'fish' ? draft.fishAudioEnabled : draft.enabledProviders.includes(key);
   const active = noCredentials || enabled(id);
+  const commandsAllowed = fish ? draft.allowFishAudioVoiceCommands : draft.voiceCommandProviders.includes(id);
   const saved = noCredentials || fish || snapshot.config.enabledProviders.includes(id);
   const options = service.voices.filter(item => item.enabled !== false).map(item => ({
     key: item.identifier || item.name, label: [item.displayName || item.name, item.languageCode ?? item.language].filter(Boolean).join(' · '),
   }));
   const pick = options.find(item => item.key === choices[id]) ?? options.find(item => item.key === draft.default.voice) ?? options[0];
   const voice = pick?.key ?? '';
+  const nativeExample = voices.native.find(item => item.enabled !== false);
+  const example = id === 'native' ? nativeExample?.displayName || nativeExample?.name
+    : id === 'edge' ? 'edge:zh-CN-XiaoxiaoNeural' : fish ? 'fish:default' : options[0]?.key;
+  const command = voice && active && commandsAllowed ? '/voice ' + voice : '';
   const preview = usePreview({...draft, default: {...draft.default, voice}});
   const gain = id === 'native' || id === 'edge' || id === 'fish' ? draft.default.playbackGains[id] : 1;
   const muted = snapshot.platform === 'win32' ? draft.default.volume === 0 : gain === 0;
@@ -76,9 +81,14 @@ export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Pro
     change({enabledProviders: on ? [...draft.enabledProviders, id] : draft.enabledProviders.filter(key => key !== id)});
   }
 
+  function toggleCommands(on: boolean) {
+    if (fish) return change({allowFishAudioVoiceCommands: on});
+    const ids = draft.voiceCommandProviders;
+    change({voiceCommandProviders: on ? [...ids, id] : ids.filter(key => key !== id)});
+  }
+
   function choose(key: string) {
     select(key);
-    setCustom('');
     if (window.matchMedia('(max-width: 800px)').matches) {
       requestAnimationFrame(() => detail.current?.scrollIntoView({block: 'start'}));
     }
@@ -103,19 +113,23 @@ export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Pro
           <p>{descriptions[id][zh ? 1 : 0]}</p>
           {docs && <a className="text-button" href={docs} rel="noreferrer" target="_blank">{zh ? '官方文档' : 'Documentation'}<ExternalLink size={14} /></a>}
         </div>
-        {!noCredentials && <>
-          <Switch label={zh ? '启用 ' + name : 'Enable ' + name} checked={active} onChange={toggle}
-            hint={fish ? t.enableFishHint : zh ? '保存后生效。关闭时保留分配，改用默认或系统音色。' : 'Save to apply. Disabled assignments use the default or system voice.'} />
-          <div className="service-credentials">
-            <strong><KeyRound size={15} />{env.some(key => key.endsWith('_API_KEY') || key === 'AZURE_SPEECH_KEY')
-              ? (zh ? '需要 API Key' : 'API key required') : (zh ? '需要服务凭据' : 'Credentials required')}
-              {zh ? ' · 后台环境变量' : ' · Host environment variables'}</strong>
-            <div>{env.map(key => <code key={key} className={missing.includes(key) ? 'missing' : ''}>
-              {missing.includes(key) ? <KeyRound size={13} /> : <Check size={13} />}{key}</code>)}</div>
-            <p className="hint">{zh ? '在启动插件和控制台的环境中设置后重启。这里只检测变量是否存在，不验证密钥或余额。'
-              : 'Set these before starting the plugin and console, then restart. Presence only, no key or balance check.'}</p>
-          </div>
-        </>}
+        {!noCredentials && <Switch label={zh ? '启用 ' + name : 'Enable ' + name} checked={active} onChange={toggle}
+          hint={fish ? t.enableFishHint : zh ? '保存后生效。关闭时保留分配，改用默认或系统音色。' : 'Save to apply. Disabled assignments use the default or system voice.'} />}
+        <Switch label={t.allowVoiceCommands(name)} checked={commandsAllowed} disabled={!active}
+          hint={active ? t.voiceCommandsHint : t.enableForCommands} onChange={toggleCommands} />
+        <div className="hint voice-command-guide">
+          <span>{id === 'native' ? t.noVoicePrefix : <>{t.voicePrefix} <code>{id}:</code>{fish && ' ' + t.fishSuffix}</>}</span>
+          {example && <span>{t.commandExample} <code>/voice {example}</code></span>}
+        </div>
+        {!noCredentials && <div className="service-credentials">
+          <strong><KeyRound size={15} />{env.some(key => key.endsWith('_API_KEY') || key === 'AZURE_SPEECH_KEY')
+            ? (zh ? '需要 API Key' : 'API key required') : (zh ? '需要服务凭据' : 'Credentials required')}
+            {zh ? ' · 后台环境变量' : ' · Host environment variables'}</strong>
+          <div>{env.map(key => <code key={key} className={missing.includes(key) ? 'missing' : ''}>
+            {missing.includes(key) ? <KeyRound size={13} /> : <Check size={13} />}{key}</code>)}</div>
+          <p className="hint">{zh ? '在启动插件和控制台的环境中设置后重启。这里只检测变量是否存在，不验证密钥或余额。'
+            : 'Set these before starting the plugin and console, then restart. Presence only, no key or balance check.'}</p>
+        </div>}
       </Card>
       <Card title={t.preview} icon={<Headphones size={18} />} hint={id === 'native' ? t.localAudio : t.previewProvider(name)}>
         {id === 'edge' && !voices.edge && <button type="button" className="button" disabled={voices.edgeLoading} onClick={voices.loadEdge}>
@@ -124,36 +138,21 @@ export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Pro
         {id === 'edge' && voices.edgeError && <p className="field-error">{voices.edgeError}</p>}
         {id === 'native' && voices.nativeError && <p className="field-error">{voices.nativeError}</p>}
         {pick && <div className="service-test">
-          <Field label={t.voiceLabel} hint={voice || t.useSystemVoice}>
+          <Field label={t.voiceLabel} hint={command ? undefined : voice || t.useSystemVoice}>
             <select value={voice} onChange={event => setChoices({...choices, [id]: event.target.value})}>
               {options.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
             </select>
           </Field>
-          {!noCredentials && !fish && <details className="service-custom" key={id}>
-            <summary>{zh ? '管理自定义音色 ID' : 'Manage custom voice IDs'}</summary>
-            <form onSubmit={event => {
-              event.preventDefault();
-              if (!custom.trim() || exists) return;
-              change({customProviderVoices: [...draft.customProviderVoices, customKey]});
-              setChoices({...choices, [id]: customKey});
-              setCustom('');
-            }}>
-              <input value={custom} autoComplete="off" spellCheck={false} maxLength={128}
-                placeholder={zh ? '填写音色 ID，请勿粘贴密钥' : 'Voice ID only, never a secret'} aria-label="Voice ID"
-                onChange={event => setCustom(event.target.value)} />
-              <button type="submit" className="button button-small" disabled={!custom.trim() || exists}><Plus size={15} />{t.addVoice}</button>
-            </form>
-            {exists && <p className="hint">{zh ? '已在音色列表中' : 'Already listed'}</p>}
-            {draft.customProviderVoices.filter(key => key.startsWith(id + ':')).map(key => <div key={key}>
-              <code>{key.slice(id.length + 1)}</code>
-              <button type="button" className="text-button danger" onClick={() => change({
-                customProviderVoices: draft.customProviderVoices.filter(voice => voice !== key),
-              })}><Trash2 size={14} />{t.remove}</button>
-            </div>)}
-          </details>}
+          {command && <div className="service-command">
+            <code>{command}</code>
+            <CopyButton key={command} text={command} label={t.copyCommand} confirmation={t.commandCopied} />
+          </div>}
+          {!noCredentials && <CustomVoices key={id} service={service} draft={draft} change={change}
+            selectedVoice={voice} sample={sample} preview={preview} canPlay={!previewHint && !preview.playing && !!sample.trim()}
+            selectVoice={key => setChoices({...choices, [id]: key})} />}
           <Field label={t.sampleText}><textarea rows={2} value={sample} onChange={event => setSample(event.target.value)} /></Field>
           <div className="preview-footer">
-            <button className="button primary" type="button" disabled={!!previewHint || preview.playing || !sample.trim()} onClick={() => preview.play(sample, undefined, voice)}>
+            <button className="button primary" type="button" disabled={!!previewHint || preview.playing || !sample.trim()} onClick={() => preview.play(sample, voice)}>
               {preview.playing ? <AudioLines size={16} /> : <Play size={16} fill="currentColor" />}{preview.playing ? t.playing : t.play}</button>
             <button className="button" type="button" disabled={!active || draft.default.voice === voice}
               onClick={() => change({default: {...draft.default, voice}})}><Settings2 size={16} />
@@ -161,10 +160,124 @@ export function ServicesPanel({draft, change, snapshot, voices, toggleFish}: Pro
             {!noCredentials && <span className="hint">{zh ? '原文预估 ' : 'Estimated input · '}{estimate(id, sample, zh)}</span>}
           </div>
           {previewHint && <p className="hint">{previewHint}</p>}
-          <PreviewResult state={preview.state} text={sample} modelId={voice} />
+          <PreviewResult state={preview.state} text={sample} voiceId={voice} />
         </div>}
       </Card>
-      {fish && <FishAudioModels draft={draft} change={change} preview={preview} sample={sample} setSample={setSample} muted={muted} configured={!missing.length} />}
+      {id !== 'native' && <Card title={t.timeouts} icon={<Clock3 size={18} />}>
+        <div className="field-grid">
+          <NumberField label={t.serviceTimeout} value={timeout} min={1} max={2147483} hint={t.serviceTimeoutHint}
+            onChange={value => change(fish ? {fishAudioTimeoutSeconds: value}
+              : {providerTimeoutSeconds: {...draft.providerTimeoutSeconds, [id]: value}})} />
+          <NumberField label={t.queueWait} value={draft.maxAgeSeconds} min={1} hint={shortWait ? t.queueWaitShort : t.queueWaitHint}
+            onChange={maxAgeSeconds => change({maxAgeSeconds})} />
+        </div>
+      </Card>}
     </div>
   </div>;
+}
+
+function CustomVoices({service, draft, change, sample, preview, canPlay, selectedVoice, selectVoice}: PanelProps & {
+  service: Provider; selectedVoice: string; sample: string; preview: ReturnType<typeof usePreview>; canPlay: boolean; selectVoice: (voice: string) => void;
+}) {
+  const locale = useContext(LocaleContext);
+  const zh = locale === 'zh-CN';
+  const t = messages[locale];
+  const [input, setInput] = useState('');
+  const [name, setName] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [error, setError] = useState<Error>();
+  const fish = service.id === 'fish';
+  const prefix = service.id + ':';
+  const raw = input.trim();
+  const key = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
+  const id = fish ? key.toLowerCase() : key;
+  const voice = prefix + id;
+  const exists = service.voices.some(item => item.name === voice);
+  const invalid = fish && !!id && !/^[a-f0-9]{32}$/u.test(id);
+  const valid = !!id && !invalid;
+  const entries = fish ? Object.entries(draft.fishAudioVoices)
+    : draft.customProviderVoices.filter(item => item.startsWith(prefix))
+      .map(item => [item.slice(prefix.length), draft.providerVoiceNames[item]]);
+  const idLabel = fish ? 'Model ID' : 'Voice ID';
+
+  async function getName() {
+    setError(undefined);
+    setLookingUp(true);
+    try {
+      const {title} = await request<{title: string}>('fish-model?id=' + id);
+      setName(title);
+    } catch (error) {
+      setError(error as Error);
+    } finally {
+      setLookingUp(false);
+    }
+  }
+
+  function add() {
+    if (!valid || exists || lookingUp) return;
+    const label = name.trim();
+    if (fish) change({fishAudioVoices: {...draft.fishAudioVoices, [id]: label}});
+    else change({
+      customProviderVoices: [...draft.customProviderVoices, voice],
+      providerVoiceNames: label ? {...draft.providerVoiceNames, [voice]: label} : draft.providerVoiceNames,
+    });
+    selectVoice(voice);
+    setInput('');
+    setName('');
+    setError(undefined);
+  }
+
+  function remove(key: string) {
+    if (fish) {
+      const models = {...draft.fishAudioVoices};
+      delete models[key];
+      change({fishAudioVoices: models});
+    } else {
+      const names = {...draft.providerVoiceNames};
+      delete names[prefix + key];
+      change({providerVoiceNames: names, customProviderVoices: draft.customProviderVoices.filter(item => item !== prefix + key)});
+    }
+  }
+
+  return <details className="service-custom">
+    <summary>{zh ? '管理自定义音色 ID' : 'Manage custom voice IDs'}{entries.length > 0 && ' (' + entries.length + ')'}</summary>
+    <form onSubmit={event => { event.preventDefault(); add(); }}>
+      <div className="field-grid">
+        <Field label={idLabel}>
+          <input value={input} autoComplete="off" spellCheck={false} disabled={lookingUp}
+            placeholder={zh ? '无需前缀，请勿粘贴密钥' : 'Voice ID only, never a secret'} aria-label={idLabel}
+            onChange={event => { setInput(event.target.value); setError(undefined); }} />
+        </Field>
+        <Field label={t.displayName}>
+          <input value={name} disabled={lookingUp} autoComplete="off" onChange={event => setName(event.target.value)} />
+        </Field>
+      </div>
+      <div className="custom-actions">
+        <button type="submit" className="button button-small" disabled={!valid || exists || lookingUp}><Plus size={15} />{t.addVoice}</button>
+        <button type="button" className="button button-small" disabled={!canPlay || !valid}
+          onClick={() => preview.play(sample, voice)}><Play size={14} />{t.previewId}</button>
+        {fish && <button type="button" className="button button-small" onClick={getName}
+          disabled={!draft.fishAudioEnabled || !!service.missing.length || lookingUp || !valid}>
+          {lookingUp ? t.fetchingName : t.getName}
+        </button>}
+      </div>
+      {invalid && <p className="field-error">{t.invalidId}</p>}
+      {exists && <p className="hint">{t.duplicateId}</p>}
+      {error && <p className="field-error" role="alert">{errorText(error, locale)} {t.manualName}</p>}
+      {id && selectedVoice !== voice && <PreviewResult state={preview.state} text={sample} voiceId={voice} />}
+    </form>
+    {entries.map(([key, label]) => <div key={key} className="custom-voice">
+      <button type="button" className="custom-voice-choice" aria-pressed={selectedVoice === prefix + key}
+        onClick={() => selectVoice(prefix + key)}>
+        <span>{label && <strong>{label}</strong>}<code>{key}</code></span>
+        {selectedVoice === prefix + key && <Check size={16} aria-hidden="true" />}
+      </button>
+      <button type="button" className="button button-small" disabled={!canPlay} aria-label={t.preview + ' ' + (label || key)}
+        onClick={() => { selectVoice(prefix + key); void preview.play(sample, prefix + key); }}>
+        <Play size={14} />{t.preview}
+      </button>
+      <button type="button" className="text-button danger" aria-label={t.remove + ' ' + (label || key)}
+        onClick={() => remove(key)}><Trash2 size={14} />{t.remove}</button>
+    </div>)}
+  </details>;
 }

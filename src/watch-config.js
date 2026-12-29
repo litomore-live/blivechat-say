@@ -1,8 +1,7 @@
 import {stat} from 'node:fs/promises';
 import {isDeepStrictEqual} from 'node:util';
-import {loadConfig, userSettings, validateVoices} from './config.js';
-import {cloudSource} from './providers.js';
-import {isFishVoice} from './fish-audio.js';
+import {loadConfig, sourceForVoice, userSettings, validateVoices, voiceDisabled} from './config.js';
+import {providers} from './providers.js';
 import {assertVoiceUnlocked, localDate, openVoiceState} from './voice-state.js';
 import {createVoiceCatalog} from './voice-selection.js';
 
@@ -71,14 +70,14 @@ export async function watchConfig({path, getVoices, intervalMs = 300, now = () =
     if (closed) throw new Error('配置已关闭');
     const byOwner = ownerRoomId !== undefined;
     if (byOwner && (!rules.ownerRoomId || ownerRoomId !== rules.ownerRoomId)) throw new Error('主播房间不匹配');
-    if (cloudSource(voice)) throw new Error('请在控制台分配第三方服务音色');
-    if (isFishVoice(voice)) {
-      if (!rules.fishAudioEnabled) throw new Error('Fish Audio 已关闭');
-      if (!rules.allowFishAudioVoiceCommands) throw new Error('已关闭通过 /voice 切换 Fish Audio 音色');
-    }
+    const source = sourceForVoice(voice);
+    const name = providers[source]?.name ?? (source === 'edge' ? 'Microsoft Edge' : '系统');
+    if (voiceDisabled(rules, voice)) throw new Error(`${name} 已关闭`);
+    const allowed = source === 'fish' ? rules.allowFishAudioVoiceCommands : rules.voiceCommandProviders.includes(source);
+    if (!allowed) throw new Error(`已关闭通过 /voice 切换 ${name} 音色`);
     assertVoiceUnlocked(rules, author);
     let nextCatalog = catalog;
-    if (!nextCatalog.has(voice) && voice.startsWith('edge:')) {
+    if (source === 'edge' && !nextCatalog.has(voice)) {
       const users = {...config.users, [author]: {...userSettings(config, author), voice}};
       nextCatalog = createVoiceCatalog(await getVoices({...config, users}));
     }

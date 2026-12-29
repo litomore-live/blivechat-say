@@ -6,7 +6,7 @@ import {synthesizeCloud} from '../src/cloud-tts.js';
 import {validateConfig, validateVoices} from '../src/config.js';
 import {cloudSources, providerInfo, providers, providerVoices, validCloudVoice} from '../src/providers.js';
 import {SpeechQueue} from '../src/queue.js';
-import {planAnnouncement} from '../src/speech.js';
+import {planAnnouncement, previewSpeech} from '../src/speech.js';
 import {createVoiceCatalog} from '../src/voice-selection.js';
 
 const text = '欢迎 <问好> & 666';
@@ -16,6 +16,57 @@ const signal = new AbortController().signal;
 const env = Object.fromEntries(Object.values(providers).flatMap(item => item.env.map(key => [key, 'test'])));
 env.AZURE_SPEECH_REGION = 'eastasia';
 const voiceFor = id => providerVoices(id)[0];
+
+test('service deadlines merge independently and reject invalid timers and providers', () => {
+  const config = validateConfig({providerTimeoutSeconds: {edge: 5, azure: 90}});
+  assert.equal(config.providerTimeoutSeconds.edge, 5);
+  assert.equal(config.providerTimeoutSeconds.azure, 90);
+  assert.equal(config.fishAudioTimeoutSeconds, 60);
+  for (const id of ['edge', ...cloudSources]) {
+    assert.equal(validateConfig({}).providerTimeoutSeconds[id], 30);
+  }
+  for (const providerTimeoutSeconds of [null, [], {native: 1}, {fish: 12}, {bad: 10}, {edge: null},
+    {azure: 2_147_484}, {volc: '30'}, {minimax: 0}, {google: -1}, {xfyun: 1.5}]) {
+    assert.throws(() => validateConfig({providerTimeoutSeconds}));
+  }
+});
+
+test('custom voice names follow IDs and cannot refer to unrelated or removed voices', () => {
+  const voice = 'azure:zh-CN-XiaoyiNeural';
+  const customProviderVoices = [voice];
+  const providerVoiceNames = {[voice]: '小艺'};
+  const config = validateConfig({customProviderVoices, providerVoiceNames});
+  const result = providerVoices('azure', config.customProviderVoices, config.providerVoiceNames);
+  assert.equal(result.find(item => item.name === voice).displayName, 'Azure Speech · 小艺');
+  assert.throws(() => validateConfig({providerVoiceNames}));
+  assert.throws(() => validateConfig({customProviderVoices, providerVoiceNames: {[voice]: 42}}));
+});
+
+test('preview and live synthesis apply the chosen service deadline and report it on timeout', async t => {
+  const previous = process.env.GOOGLE_TTS_API_KEY;
+  process.env.GOOGLE_TTS_API_KEY = 'test';
+  t.after(() => {
+    if (previous === undefined) delete process.env.GOOGLE_TTS_API_KEY;
+    else process.env.GOOGLE_TTS_API_KEY = previous;
+  });
+  let deadline;
+  const timers = t.mock.method(AbortSignal, 'timeout', () => {
+    deadline = new AbortController();
+    return deadline.signal;
+  });
+  function stall(signal) {
+    deadline.abort(new DOMException('deadline', 'TimeoutError'));
+    signal.throwIfAborted();
+  }
+  t.mock.method(globalThis, 'fetch', async (url, {signal}) => stall(signal));
+  for (const [voice, expected] of [[voiceFor('google').name, /Google Cloud 合成超时（12 秒）/u], ['edge:en', /Edge 合成超时（7 秒）/u]]) {
+    const config = validateConfig({enabledProviders: ['google'], default: {voice}, providerTimeoutSeconds: {edge: 7, google: 12}});
+    const context = {config, platform: 'darwin', runEdge: async (command, args, {signal}) => stall(signal)};
+    await assert.rejects(previewSpeech(text, {...context, useExactVoice: true}), expected);
+    await assert.rejects(planAnnouncement({text}, context).prepare(signal), expected);
+  }
+  assert.deepEqual(timers.mock.calls.map(call => call.arguments[0]), [12000, 12000, 7000, 7000]);
+});
 
 test('all cloud presets are isolated from system voice matching and disabled by default', () => {
   const catalog = createVoiceCatalog(cloudSources.flatMap(id => providerVoices(id)));

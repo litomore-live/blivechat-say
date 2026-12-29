@@ -40,7 +40,10 @@ type Speech = {
 
 type Config = {
   enabledProviders: string[];
+  voiceCommandProviders: string[];
   customProviderVoices: string[];
+  providerVoiceNames: Record<string, string>;
+  providerTimeoutSeconds: Record<string, number>;
   default: Speech;
   fishAudioVoices: Record<string, string>;
   users: Record<string, Viewer>;
@@ -84,7 +87,7 @@ type SpeechDraft = Omit<Speech, 'replacements' | 'dailyVoiceChangeLimit' | 'play
   playbackGains: Record<PlaybackSource, number | null>;
 };
 
-export type Draft = Omit<Config, 'default' | 'users' | 'roomIds' | 'maxQueueSize' | 'maxAgeSeconds' | 'fishAudioTimeoutSeconds' | 'maxLength'> & {
+export type Draft = Omit<Config, 'default' | 'users' | 'roomIds' | 'maxQueueSize' | 'maxAgeSeconds' | 'fishAudioTimeoutSeconds' | 'providerTimeoutSeconds' | 'maxLength'> & {
   default: SpeechDraft;
   users: Record<string, ViewerDraft>;
   voiceChanges: Record<string, {voice: string | null; previous: string | null}>;
@@ -92,6 +95,7 @@ export type Draft = Omit<Config, 'default' | 'users' | 'roomIds' | 'maxQueueSize
   maxQueueSize: number | null;
   maxAgeSeconds: number | null;
   fishAudioTimeoutSeconds: number | null;
+  providerTimeoutSeconds: Record<string, number | null>;
   maxLength: number | null;
 };
 
@@ -140,11 +144,14 @@ export function withoutAudioSettings<T extends {fishAudioVoices: unknown; defaul
 export function previewSettings(draft: Draft, fishModelId?: string) {
   const {replacements, dailyVoiceChangeLimit, playbackGains, ...speech} = draft.default;
   const voice = fishModelId && draft.fishAudioEnabled ? `fish:${fishModelId}` : speech.voice;
+  const providerTimeoutSeconds = Object.fromEntries(Object.entries(draft.providerTimeoutSeconds).map(([id, seconds]) =>
+    [id, required(seconds, `the ${id} synthesis timeout`, `${id} 合成超时`)]));
   const maxLength = required(draft.maxLength, 'the maximum number of characters per announcement', '最大播报字数');
   const audio = audioSettings(draft);
   return {
     default: {...speech, voice, playbackGains: audio.playbackGains, replacements: toReplacements(replacements)},
     enabledProviders: draft.enabledProviders, customProviderVoices: draft.customProviderVoices, maxLength, fishAudioVoices: audio.fishAudioVoices,
+    providerTimeoutSeconds,
     fishAudioEnabled: draft.fishAudioEnabled,
     fishAudioTimeoutSeconds: required(draft.fishAudioTimeoutSeconds, 'the Fish Audio synthesis timeout', 'Fish Audio 合成超时'),
   };
@@ -152,12 +159,12 @@ export function previewSettings(draft: Draft, fishModelId?: string) {
 
 export function toConfig(draft: Draft): Config {
   const {voiceChanges, ...rules} = draft;
-  const {default: speech, maxLength, fishAudioTimeoutSeconds} = previewSettings(draft);
+  const {default: speech, maxLength, fishAudioTimeoutSeconds, providerTimeoutSeconds} = previewSettings(draft);
   const users = Object.fromEntries(Object.entries(draft.users).map(([name, {replacements, ...user}]) => [
     name, replacements ? {...user, replacements: toReplacements(replacements, name)} : user,
   ]));
   return {
-    ...rules, users, maxLength, fishAudioTimeoutSeconds,
+    ...rules, users, maxLength, fishAudioTimeoutSeconds, providerTimeoutSeconds,
     default: {...speech, dailyVoiceChangeLimit: required(draft.default.dailyVoiceChangeLimit, 'the daily voice change limit', '每日换音次数')},
     roomIds: draft.roomIds.split(/[,，\s]+/u).filter(Boolean).map(Number),
     maxQueueSize: required(draft.maxQueueSize, 'the queue size', '队列上限'),

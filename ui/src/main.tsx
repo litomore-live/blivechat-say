@@ -171,7 +171,7 @@ function App() {
     const custom = (draft?.customProviderVoices ?? []).filter(key => key.startsWith(item.id + ':')
       && !item.voices.some(voice => voice.name === key));
     return {...item, voices: [...item.voices, ...custom.map(name => ({
-      name, displayName: item.name + ' · ' + name.slice(item.id.length + 1),
+      name, displayName: item.name + ' · ' + (draft?.providerVoiceNames[name] ?? name.slice(item.id.length + 1)),
     }))]};
   });
   const voices = {native, edge, providers, enabledProviders: draft?.enabledProviders ?? [], fish: [...fish, ...savedFish], edgeLoading, loadEdge,

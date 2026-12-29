@@ -10,6 +10,8 @@ import {openVoiceState} from '../src/voice-state.js';
 import {SpeechQueue} from '../src/queue.js';
 import {createVoiceCatalog} from '../src/voice-selection.js';
 import {fishVoice} from '../src/fish-audio.js';
+import {cloudSources, providerVoices} from '../src/providers.js';
+import {resolveVoice} from '../src/voice-service.js';
 
 const installedVoices = async () => [{name: 'Tingting'}, {name: 'Meijia'},
   {name: 'Siri Voice 2 (zh-CN)', identifier: 'siri-id', aliases: ['Siri']}];
@@ -236,6 +238,50 @@ test('Fish Audio chat voice changes require opt-in for viewers and the broadcast
   await assert.rejects(settings.setUserVoice('Alice', custom), /已关闭/u);
   assert.equal(settings.config.users.Alice.voice, 'fish:default');
   assert.equal(settings.config.users.Alice.voiceChangeUsage.count, 2);
+});
+
+test('each cloud service requires separate /voice permission for viewers and the broadcaster', async t => {
+  assert.deepEqual(validateConfig({}).voiceCommandProviders, ['native', 'edge']);
+  for (const voiceCommandProviders of [true, null, 'azure', ['fish'], ['unknown'], ['azure', 'azure']]) {
+    assert.throws(() => validateConfig({voiceCommandProviders}), /voiceCommandProviders/u);
+  }
+  const path = await fixture(t);
+  const custom = 'azure:zh-CN-XiaoyiNeural';
+  const rules = {ownerRoomId: 123, enabledProviders: cloudSources, customProviderVoices: [custom]};
+  const save = changes => writeFile(path, JSON.stringify({...rules, ...changes}));
+  await save({});
+  const getVoices = async config => cloudSources.flatMap(id => providerVoices(id, config.customProviderVoices));
+  const settings = await watchConfig({path, getVoices, log() {}, intervalMs: 60_000});
+  t.after(() => settings.close());
+  for (const id of cloudSources) {
+    const voice = providerVoices(id).at(-1).name;
+    await assert.rejects(settings.setUserVoice(id, voice), /已关闭通过 \/voice/u);
+    await assert.rejects(settings.setUserVoice(id, voice, 123), /已关闭通过 \/voice/u);
+    await save({voiceCommandProviders: [id]});
+    await settings.setUserVoice(id, resolveVoice(voice, settings.catalog));
+    await settings.setUserVoice(id, providerVoices(id)[0].name, 123);
+    assert.equal(settings.config.users[id].voiceChangeUsage.count, 1);
+  }
+  await save({voiceCommandProviders: ['azure']});
+  await assert.rejects(settings.setUserVoice('azure', 'azure:zh-CN-MissingNeural'), /不可用/u);
+  await settings.setUserVoice('azure', custom);
+  await save({voiceCommandProviders: ['azure'], enabledProviders: []});
+  await assert.rejects(settings.setUserVoice('azure', providerVoices('azure')[0].name, 123), /Azure Speech 已关闭/u);
+  assert.equal(settings.config.users.azure.voice, custom);
+  assert.equal(settings.config.users.azure.voiceChangeUsage.count, 2);
+});
+
+test('system voices and Edge can be restricted before any on-demand Edge lookup', async t => {
+  const path = await fixture(t);
+  await writeFile(path, JSON.stringify({voiceCommandProviders: []}));
+  let lookups = 0;
+  const getVoices = async () => { lookups++; return installedVoices(); };
+  const settings = await watchConfig({path, getVoices, log() {}, intervalMs: 60_000});
+  t.after(() => settings.close());
+  await assert.rejects(settings.setUserVoice('Alice', 'Tingting'), /已关闭通过 \/voice/u);
+  await assert.rejects(settings.setUserVoice('Alice', resolveVoice('晓晓', settings.catalog)), /Microsoft Edge/u);
+  assert.equal(lookups, 1);
+  assert.equal(settings.config.users.Alice, undefined);
 });
 
 test('editing an effective voice limit resets usage even if the limit is changed back before the next command', async t => {

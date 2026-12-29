@@ -1,5 +1,5 @@
-import {useContext, useState, type FormEvent, type ReactNode} from 'react';
-import {AudioLines, CircleHelp, Headphones, Library, ListFilter, Mic2, Play, Plus, Radio, SlidersHorizontal, Trash2} from 'lucide-react';
+import {useContext, useState, type ReactNode} from 'react';
+import {AudioLines, CircleHelp, Headphones, ListFilter, Mic2, Play, Radio, SlidersHorizontal} from 'lucide-react';
 import {LocaleContext, messages, useMessages} from './i18n';
 import {Field, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
 import {errorText, previewSettings, request, type Draft, type EventKey, type PlaybackSource, type Snapshot} from './settings';
@@ -17,7 +17,7 @@ export type PanelProps = {draft: Draft; change: (update: Partial<Draft>) => void
 
 const playbackSources: PlaybackSource[] = ['native', 'edge', 'fish'];
 
-type PreviewState = {modelId?: string; text: string; result: 'playing' | 'done' | Error};
+type PreviewState = {voiceId?: string; text: string; result: 'playing' | 'done' | Error};
 
 export function usePreview(draft: Draft, viewer?: {name: string; voice: string; playbackGain?: number}) {
   const [state, setState] = useState<PreviewState>();
@@ -26,16 +26,18 @@ export function usePreview(draft: Draft, viewer?: {name: string; voice: string; 
   const voice = fallback ? (draft.default.voice.startsWith('fish:') ? '' : draft.default.voice) : selected;
   const playing = state?.result === 'playing';
 
-  async function play(text: string, modelId?: string, tag = modelId) {
+  async function play(text: string, voiceId?: string) {
     if (playing || !text.trim()) return;
-    setState({modelId: tag, text, result: 'playing'});
+    setState({voiceId, text, result: 'playing'});
     try {
-      const settings = previewSettings(draft, modelId);
+      const fish = voiceId?.startsWith('fish:');
+      const settings = previewSettings(draft, fish ? voiceId?.slice(5) : undefined);
+      if (!fish && voiceId !== undefined) settings.default.voice = voiceId;
       const users = viewer && {[viewer.name]: {voice: viewer.voice || undefined, playbackGain: viewer.playbackGain}};
       await request('preview', 'POST', {text, author: viewer?.name, settings: {...settings, users}});
-      setState({modelId: tag, text, result: 'done'});
+      setState({voiceId, text, result: 'done'});
     } catch (error) {
-      setState({modelId: tag, text, result: error as Error});
+      setState({voiceId, text, result: error as Error});
     }
   }
 
@@ -44,110 +46,12 @@ export function usePreview(draft: Draft, viewer?: {name: string; voice: string; 
 
 type Preview = ReturnType<typeof usePreview>;
 
-export function PreviewResult({state, text, modelId}: {state?: PreviewState; text: string; modelId?: string}) {
+export function PreviewResult({state, text, voiceId}: {state?: PreviewState; text: string; voiceId?: string}) {
   const locale = useContext(LocaleContext);
-  if (!state || state.modelId !== modelId || state.text !== text || state.result === 'playing') return null;
+  if (!state || state.voiceId !== voiceId || state.text !== text || state.result === 'playing') return null;
   return state.result === 'done'
     ? <p className="success" role="status">{messages[locale].previewDone}</p>
     : <p className="field-error" role="alert">{errorText(state.result, locale)}</p>;
-}
-
-export function FishAudioModels({draft, change, preview, muted, configured, sample, setSample}: PanelProps & {
-  preview: Preview; muted: boolean; configured: boolean; sample: string; setSample: (sample: string) => void;
-}) {
-  const models = draft.fishAudioVoices;
-  const locale = useContext(LocaleContext);
-  const t = messages[locale];
-  const [modelId, setModelId] = useState('');
-  const [name, setName] = useState('');
-  const [error, setError] = useState<'invalidId' | 'duplicateId' | Error | null>(null);
-  const [lookingUp, setLookingUp] = useState(false);
-  const entries = Object.entries(models);
-  const id = modelId.trim().toLowerCase();
-  const validId = /^[a-f0-9]{32}$/u.test(id);
-  const canPlay = configured && draft.fishAudioEnabled && !muted && !preview.playing && Boolean(sample.trim());
-  const {fishAudioTimeoutSeconds, maxAgeSeconds} = draft;
-  const shortWait = maxAgeSeconds !== null && fishAudioTimeoutSeconds !== null && maxAgeSeconds < fishAudioTimeoutSeconds;
-
-  function previewButton(target: string, label?: string) {
-    const playing = preview.playing && preview.state?.modelId === target;
-    const action = playing ? t.playing : label ? t.preview : t.previewId;
-    return <button type="button" className="button button-small" disabled={!canPlay || (!label && !validId)}
-      aria-label={label ? `${action} ${label}` : action} onClick={() => preview.play(sample, target)}>
-      {playing ? <AudioLines size={15} /> : <Play size={15} fill="currentColor" />}{action}
-    </button>;
-  }
-
-  function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!validId) return setError('invalidId');
-    if (Object.hasOwn(models, id)) return setError('duplicateId');
-    change({fishAudioVoices: {...models, [id]: name.trim()}});
-    setModelId('');
-    setName('');
-    setError(null);
-  }
-
-  function remove(id: string) {
-    const next = {...models};
-    delete next[id];
-    setError(null);
-    change({fishAudioVoices: next});
-  }
-
-  async function getName() {
-    if (!validId) return setError('invalidId');
-    setError(null);
-    setLookingUp(true);
-    try {
-      const {title} = await request<{title: string}>(`fish-model?id=${id}`);
-      setName(title);
-    } catch (error) {
-      setError(error as Error);
-    } finally {
-      setLookingUp(false);
-    }
-  }
-
-  return <Card title={t.library} hint={t.libraryHint} icon={<Library size={18} />} className="full-width">
-    <div className="field-grid">
-      <NumberField label={t.fishTimeout} value={fishAudioTimeoutSeconds} min={1} hint={t.fishTimeoutHint}
-        onChange={fishAudioTimeoutSeconds => change({fishAudioTimeoutSeconds})} />
-      <NumberField label={t.queueWait} value={maxAgeSeconds} min={1} hint={shortWait ? t.queueWaitShort : t.queueWaitHint}
-        onChange={maxAgeSeconds => change({maxAgeSeconds})} />
-    </div>
-    <div className="field-grid fish-library">
-      <form onSubmit={add} className="fish-model-form">
-        <Field label="Model ID"><input disabled={lookingUp} value={modelId} spellCheck={false} autoComplete="off" onChange={event => {
-          setModelId(event.target.value);
-          setError(null);
-        }} /></Field>
-        <Field label={t.displayName}><input disabled={lookingUp} value={name} onChange={event => setName(event.target.value)} /></Field>
-        <div className="preview-footer">
-          {previewButton(id)}
-          <button type="button" className="button button-small" onClick={getName} disabled={!configured || !draft.fishAudioEnabled || lookingUp || !id}>
-            {lookingUp ? t.fetchingName : t.getName}
-          </button>
-          <button className="button button-small" disabled={lookingUp || !id}><Plus size={16} />{t.addVoice}</button>
-        </div>
-        {error && <p className="field-error" role="alert">{typeof error === 'string' ? t[error] : `${errorText(error, locale)} ${t.manualName}`}</p>}
-        {!Object.hasOwn(models, id) && <PreviewResult state={preview.state} text={sample} modelId={id} />}
-      </form>
-      <Field label={t.sampleText} hint={!draft.fishAudioEnabled ? t.fishOff : muted ? t.mutedHint : t.previewProvider('Fish Audio')}>
-        <textarea rows={5} value={sample} onChange={event => setSample(event.target.value)} />
-      </Field>
-    </div>
-    {entries.length > 0 && <ul className="fish-model-list">
-      {entries.map(([id, label]) => <li key={id}>
-        <div className="fish-model-name">
-          {label && <strong>{label}</strong>}<code className="hint">{id}</code>
-          <PreviewResult state={preview.state} text={sample} modelId={id} />
-        </div>
-        {previewButton(id, label || id)}
-        <button type="button" className="text-button danger" aria-label={`${t.remove} ${label || id}`} onClick={() => remove(id)}><Trash2 size={16} />{t.remove}</button>
-      </li>)}
-    </ul>}
-  </Card>;
 }
 
 export function PreviewForm({preview}: {preview: Preview}) {
@@ -155,7 +59,7 @@ export function PreviewForm({preview}: {preview: Preview}) {
   const {voice, playing, state} = preview;
   const [customSample, setSample] = useState<string>();
   const sample = customSample ?? t.sample;
-  const active = playing && !state?.modelId;
+  const active = playing && !state?.voiceId;
 
   return <form className="preview-form" onSubmit={event => {
     event.preventDefault();
@@ -243,8 +147,6 @@ export function RulesPanel({draft, change}: PanelProps) {
         onChange={dailyVoiceChangeLimit => change({default: {...draft.default, dailyVoiceChangeLimit}})} />
       <NumberField label={t.ownerRoom} hint={t.ownerRoomHint} value={draft.ownerRoomId}
         min={1} placeholder={t.blankDisabled} onChange={ownerRoomId => change({ownerRoomId})} />
-      <Switch label={t.allowFish} hint={draft.fishAudioEnabled ? t.allowFishHint : t.fishOff} disabled={!draft.fishAudioEnabled}
-        checked={draft.allowFishAudioVoiceCommands} onChange={allowFishAudioVoiceCommands => change({allowFishAudioVoiceCommands})} />
     </Card>
   </div>;
 }

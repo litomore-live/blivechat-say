@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {speakEdge} from '../../voices/src/edge.js';
-import {preferredVoice, speechOptions, userSettings, voiceDisabled} from './config.js';
+import {preferredVoice, sourceForVoice, speechOptions, userSettings, voiceDisabled} from './config.js';
 import {isFishVoice, speakFishAudio, synthesizeFishAudio} from './fish-audio.js';
 import {cleanText, replaceContent} from './messages.js';
 import {playMacAudio, playOnlineAudio, runPlayback, runPlayer, withAudioFile} from './playback.js';
@@ -9,7 +9,8 @@ import {cloudSource, cloudSources, missingCredentials, providers} from './provid
 import {synthesizeCloud} from './cloud-tts.js';
 import {LocalizedError} from './localized-error.js';
 
-export function previewSpeech(sample, {config, catalog, say, sayFish, author, platform, useExactVoice = false}) {
+export function previewSpeech(sample, {author, useExactVoice = false, ...context}) {
+  const {config} = context;
   const text = cleanText(replaceContent(sample, config.default.replacements), config.maxLength);
   if (!text) throw new LocalizedError('Preview text is empty after applying the readings.', '试听文本不能为空');
   const language = useExactVoice ? undefined : detectLanguage(text);
@@ -17,12 +18,7 @@ export function previewSpeech(sample, {config, catalog, say, sayFish, author, pl
   if (cloudSource(preferred) && voiceDisabled(config, preferred)) {
     throw new LocalizedError('Enable and save this service before previewing.', '请先启用此服务并保存，再试听。');
   }
-  return speakAnnouncement({text, author, language, contentLanguage: language}, {config, catalog, say, sayFish, platform});
-}
-
-function sourceForVoice(voice) {
-  if (isFishVoice(voice)) return 'fish';
-  return cloudSource(voice) ?? (voice?.startsWith('edge:') ? 'edge' : 'native');
+  return speakAnnouncement({text, author, language, contentLanguage: language}, {...context, runEdge: context.runEdge ?? runPlayer});
 }
 
 function speechParts({text, author, voice, language, contentLanguage, prefixPart, autoSelectVoice}, {
@@ -46,7 +42,10 @@ function speechParts({text, author, voice, language, contentLanguage, prefixPart
       const {voice, ...local} = options;
       return {text, options: local, source: 'native', gain: gainFor(voice) === 0 ? 0 : gainFor(undefined)};
     }
-    if (source === 'fish') options = {...options, timeoutSeconds: config.fishAudioTimeoutSeconds};
+    if (source !== 'native') {
+      const timeoutSeconds = source === 'fish' ? config.fishAudioTimeoutSeconds : config.providerTimeoutSeconds[source];
+      options = {...options, timeoutSeconds};
+    }
     return {text, options, source, gain: gainFor(options.voice)};
   };
 
@@ -72,7 +71,7 @@ function speechParts({text, author, voice, language, contentLanguage, prefixPart
 }
 
 async function playParts(parts, {
-  say, saySegments, sayFish = speakFishAudio, playAudio = playMacAudio,
+  say, saySegments, sayFish = speakFishAudio, playAudio = playMacAudio, runEdge,
   platform = process.platform, isStopped = () => false,
 }, audio = []) {
   if (saySegments && parts.length === 2 && parts.every(part => part.source === 'native' && part.gain === 1)) {
@@ -83,9 +82,11 @@ async function playParts(parts, {
     if (index && isStopped()) return;
     if (!gain || (cloudSources.includes(source) && options.volume === 0)) continue;
     const {audioDevice, ...synthesisOptions} = options;
-    if (audio[index] || cloudSources.includes(source)) {
+    if (audio[index] || cloudSources.includes(source) || (source === 'edge' && runEdge)) {
       await runPlayback(async signal => {
-        const buffer = audio[index] ?? await synthesizeCloud(text, options, signal);
+        const buffer = audio[index] ?? (source === 'edge'
+          ? await synthesizeEdgeAudio(text, options, signal, {platform, runEdge})
+          : await synthesizeCloud(text, options, signal));
         await playOnlineAudio(buffer, {source, audioDevice, gain, volume: options.volume, signal, platform, playAudio});
       });
     } else if (source === 'fish') {
@@ -108,15 +109,23 @@ export async function speakAnnouncement(announcement, context) {
 }
 
 // Give each export its own abort signal so dropping one item never stops another voice.
-function synthesizeEdgeAudio(text, {audioDevice, ...options}, signal, {platform = process.platform, runEdge = runPlayer}) {
-  return withAudioFile('mp3', async outputFile => {
-    signal.throwIfAborted();
-    await speakEdge(text, {...options, outputFile}, {
-      platform, cancelled: () => signal.aborted,
-      run: (command, args, {input}) => runEdge(command, args, {input, signal}),
+async function synthesizeEdgeAudio(text, {audioDevice, timeoutSeconds, ...options}, parent, {platform = process.platform, runEdge = runPlayer}) {
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(timeoutSeconds * 1000)]);
+  try {
+    return await withAudioFile('mp3', async outputFile => {
+      signal.throwIfAborted();
+      await speakEdge(text, {...options, outputFile}, {
+        platform, cancelled: () => signal.aborted,
+        run: (command, args, {input}) => runEdge(command, args, {input, signal}),
+      });
+      signal.throwIfAborted();
+      return readFile(outputFile, {signal});
     });
-    return readFile(outputFile, {signal});
-  });
+  } catch (error) {
+    parent.throwIfAborted();
+    if (!signal.aborted) throw error;
+    throw new LocalizedError(`Edge synthesis timed out after ${timeoutSeconds} s.`, `Edge 合成超时（${timeoutSeconds} 秒）`, {cause: error});
+  }
 }
 
 // Only online parts need to be ready before the announcement takes the speaker.

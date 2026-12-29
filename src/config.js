@@ -21,6 +21,13 @@ const speechKeys = ['voice', 'rate', 'audioDevice', 'volume'];
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonnegativeInteger = value => Number.isSafeInteger(value) && value >= 0;
 
+function validateTimeout(seconds, key) {
+  // Node timers above the signed 32-bit millisecond limit fire after just 1 ms.
+  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds * 1000 > 2_147_483_647) {
+    throw new LocalizedError(`${key} must be a whole number from 1 to 2147483 seconds.`, `${key} 必须是 1 到 2147483 之间的整数（秒）`);
+  }
+}
+
 function validateVoiceLimit(limit, path) {
   if (!nonnegativeInteger(limit)) throw new LocalizedError(`${path} must be a nonnegative integer.`, `${path} 必须是非负整数`);
 }
@@ -44,7 +51,7 @@ export function validateConfig(input, platform = process.platform) {
   for (const key of Object.keys(settings)) {
     if (!Object.hasOwn(defaults, key)) throw new LocalizedError(`Unknown setting “${key}”.`, `未知配置项：${key}`);
   }
-  for (const key of ['default', 'fishAudioVoices', 'users', 'templates', 'events', 'ui']) {
+  for (const key of ['default', 'fishAudioVoices', 'providerVoiceNames', 'providerTimeoutSeconds', 'users', 'templates', 'events', 'ui']) {
     if (input[key] !== undefined && !isObject(input[key])) throw new LocalizedError(`${key} must be an object.`, `${key} 必须是对象`);
   }
   const ui = {...defaults.ui, ...settings.ui};
@@ -71,13 +78,20 @@ export function validateConfig(input, platform = process.platform) {
     events[key] = enabled;
   }
   const config = {...defaults, ...settings, default: {...defaults.default, ...settings.default}, users: {...settings.users}, events, ui};
-  if (!Array.isArray(config.enabledProviders) || config.enabledProviders.some(id => !cloudSources.includes(id))
-    || new Set(config.enabledProviders).size !== config.enabledProviders.length) {
-    throw new LocalizedError('Invalid or duplicate speech provider.', '语音服务无效或重复');
+  for (const [key, allowed] of [['enabledProviders', cloudSources], ['voiceCommandProviders', ['native', 'edge', ...cloudSources]]]) {
+    const ids = config[key];
+    if (!Array.isArray(ids) || ids.some(id => !allowed.includes(id)) || new Set(ids).size !== ids.length) {
+      throw new LocalizedError(`Invalid or duplicate speech provider in ${key}.`, `${key} 中的语音服务无效或重复`);
+    }
   }
   if (!Array.isArray(config.customProviderVoices) || !config.customProviderVoices.every(validCloudVoice)
     || new Set(config.customProviderVoices).size !== config.customProviderVoices.length) {
     throw new LocalizedError('Invalid or duplicate provider voice ID.', '服务音色 ID 无效或重复');
+  }
+  for (const [voice, name] of Object.entries(config.providerVoiceNames)) {
+    if (!config.customProviderVoices.includes(voice) || typeof name !== 'string' || !name.trim()) {
+      throw new LocalizedError('Enter a name for a saved custom voice ID.', '请为已保存的自定义音色 ID 填写名称');
+    }
   }
   const fishAudioVoices = {};
   for (const [id, name] of Object.entries(settings.fishAudioVoices ?? defaults.fishAudioVoices)) {
@@ -116,15 +130,19 @@ export function validateConfig(input, platform = process.platform) {
   for (const key of ['voice', 'audioDevice']) {
     if (typeof config.default[key] !== 'string') throw new LocalizedError(`default.${key} must be a string.`, `default.${key} 必须是字符串`);
   }
-  for (const key of ['maxQueueSize', 'maxAgeSeconds', 'maxLength', 'fishAudioTimeoutSeconds']) {
+  for (const key of ['maxQueueSize', 'maxAgeSeconds', 'maxLength']) {
     if (!Number.isSafeInteger(config[key]) || config[key] < 1) {
       throw new LocalizedError(`${key} must be a positive integer.`, `${key} 必须是正整数`);
     }
   }
-  // Node timers above the signed 32-bit millisecond limit fire after just 1 ms.
-  if (config.fishAudioTimeoutSeconds * 1000 > 2_147_483_647) {
-    throw new LocalizedError('Fish Audio timeout cannot exceed 2147483 seconds.', 'Fish Audio 合成超时不能超过 2147483 秒');
+  config.providerTimeoutSeconds = {...defaults.providerTimeoutSeconds, ...settings.providerTimeoutSeconds};
+  for (const [id, seconds] of Object.entries(config.providerTimeoutSeconds)) {
+    if (!Object.hasOwn(defaults.providerTimeoutSeconds, id)) {
+      throw new LocalizedError(`Unknown timeout provider “${id}”.`, `未知的超时设置服务：${id}`);
+    }
+    validateTimeout(seconds, `providerTimeoutSeconds.${id}`);
   }
+  validateTimeout(config.fishAudioTimeoutSeconds, 'fishAudioTimeoutSeconds');
   if (!Array.isArray(config.roomIds) || !config.roomIds.every(id => Number.isSafeInteger(id) && id > 0)) {
     throw new LocalizedError('Room IDs must be positive integers.', 'roomIds 必须是正整数数组');
   }
@@ -209,6 +227,11 @@ export function userSettings(config, author) {
 
 export function preferredVoice(config, author) {
   return userSettings(config, author)?.voice ?? config.default.voice;
+}
+
+export function sourceForVoice(voice) {
+  if (isFishVoice(voice)) return 'fish';
+  return cloudSource(voice) ?? (voice?.startsWith('edge:') ? 'edge' : 'native');
 }
 
 export function voiceDisabled(config, voice) {

@@ -66,13 +66,13 @@ export function validCloudVoice(voice) {
   return /^[a-zA-Z0-9_-]{1,128}$/u.test(key);
 }
 
-export function providerVoices(id, extra = []) {
+export function providerVoices(id, extra = [], names = {}) {
   const {name, presets} = providers[id];
   const labels = new Map(presets);
   for (const voice of extra) {
     if (!voice?.startsWith(id + ':') || !validCloudVoice(voice)) continue;
     const key = voice.slice(id.length + 1);
-    if (!labels.has(key)) labels.set(key, key);
+    if (!labels.has(key)) labels.set(key, names[voice] ?? key);
   }
   return [...labels].map(([key, label]) => ({
     name: id + ':' + key, identifier: id + ':' + key, engine: id, displayName: name + ' · ' + label,
