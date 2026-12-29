@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -15,37 +16,74 @@ import (
 func (c *console) services() {
 	all := c.providers()
 	ui.Row().Style(flex, s.Align(s.Stretch)).Children(func() {
-		ui.ScrollView().Style(s.Width(211), s.Padding(13), s.Gap(6), s.Background(white), s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
-			for i, p := range all {
-				if i == 0 || i == 2 {
-					name := c.t("免密钥", "No key needed")
-					if i == 2 {
-						name = c.t("需要服务凭据", "Credentials required")
-					}
-					ui.Text(name).Style(note, s.Padding(8))
-				}
-				ui.ButtonBase().Label(p.Name).Style(s.Padding(10), s.Radius(9), s.Background(func() s.Color {
-					if c.service.Get() == p.ID {
-						return lilac
-					}
-					return white
-				}), s.Hover(s.Background(lilac))).OnClick(func() { c.service.Set(p.ID) }).Children(func() {
-					row(func() {
-						dot := mint
-						if len(p.Missing) > 0 {
-							dot = s.Hex("#ffbb76")
-						}
-						ui.Box().Style(s.Size(9), s.Background(dot), s.BorderColor(ink), s.BorderWidth(1), s.Radius(6))
-						ui.Text(p.Name).Style(bold)
-					})
-				})
-			}
-		})
+		c.serviceDirectory(all)
 		ui.DynamicOn(c.service.Get, func(id string) {
 			for _, p := range all {
 				if p.ID == id {
 					scroll(func() { c.serviceEditor(p) })
 					return
+				}
+			}
+		})
+	})
+}
+
+func (c *console) serviceDirectory(all []provider) {
+	search, filter := ui.NewSignal(""), ui.NewSignal("all")
+	labels := map[string]string{
+		"all": c.t("全部服务", "All services"), "open": c.t("免密钥", "No key needed"),
+		"configured": c.t("已配置", "Configured"), "missing": c.t("未配置", "Missing credentials"),
+	}
+	type entry struct{ id, name, keywords, state, hint string }
+	entries := make([]entry, 0, len(all))
+	for _, p := range all {
+		state, hint := "configured", c.t("已配置", "Set")
+		if len(p.Env) == 0 {
+			state, hint = "open", c.t("免密钥", "No key")
+		} else if len(p.Missing) > 0 {
+			state, hint = "missing", c.t("未配置", "Missing")
+		}
+		keywords := strings.ToLower(p.Name + " " + p.ID + " " + p.Model)
+		entries = append(entries, entry{p.ID, p.Name, keywords, state, hint})
+	}
+	visible := ui.NewMemoFunc(func() []entry {
+		q, f := strings.ToLower(strings.TrimSpace(search.Get())), filter.Get()
+		var result []entry
+		for _, e := range entries {
+			if (f == "all" || e.state == f) && strings.Contains(e.keywords, q) {
+				result = append(result, e)
+			}
+		}
+		return result
+	}, slices.Equal)
+	headphones, cloud := picture("nav-voice"), picture("nav-services")
+	ui.Column().Style(directoryStyle).Children(func() {
+		title := c.t("搜索语音服务", "Search services")
+		searchBox(search).Placeholder(title).Label(title)
+		row(func() {
+			ui.SelectNamed(filter, []string{"all", "open", "configured", "missing"}, func(id string) string { return labels[id] }).Style(dropdown, flex)
+			ui.Text(func() string { return strconv.Itoa(len(visible.Get())) }).Style(note)
+		})
+		ui.Show(func() bool { return len(visible.Get()) == 0 }, func() {
+			ui.Text(c.t("没有匹配的服务", "No matching services")).Style(note, s.Padding(9, 6))
+		})
+		list := ui.List(visible, func(e entry) string { return e.id }, func(e entry, _ ui.ListRow) {
+			icon := cloud
+			if e.id == "native" {
+				icon = headphones
+			}
+			ui.Row().Style(directoryRow).Children(func() {
+				ui.Image(icon).Style(s.Size(20))
+				ui.Text(e.name).Style(flex, oneLine).TooltipTruncated()
+				ui.Text(e.hint).Style(note, s.FontSize(12))
+			})
+		}).Select(c.service).RowLabel(func(e entry) string { return e.name + " · " + labels[e.state] }).Style(s.Grow(1))
+		size := list.Size()
+		ui.Effect(func() {
+			id := c.service.Get()
+			if size.Get().Height > 0 {
+				if i := slices.IndexFunc(visible.Get(), func(e entry) bool { return e.id == id }); i >= 0 {
+					list.ScrollTo(i, 0)
 				}
 			}
 		})

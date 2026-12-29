@@ -11,8 +11,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// Keep forms at a comfortable reading width on large displays.
 func scroll(body func()) {
-	ui.ScrollView().Style(flex, s.Padding(24), s.Gap(24)).Children(body)
+	ui.ScrollView().Style(flex, s.Padding(24)).Children(func() {
+		ui.Column().Style(centered(680), s.Gap(24)).Children(body)
+	})
+}
+
+// The console's minimum width leaves at least 420 points for each column.
+func settingsColumns(left, right func()) {
+	ui.ScrollView().Style(flex, s.Padding(24)).Children(func() {
+		ui.Row().Style(centered(1000), s.Gap(24), s.Align(s.Start)).Children(func() {
+			ui.Column().Style(flex, s.Width(0), s.Gap(24)).Children(left)
+			ui.Column().Style(flex, s.Width(0), s.Gap(24)).Children(right)
+		})
+	})
 }
 
 func group(title string, body func()) {
@@ -26,16 +39,11 @@ func group(title string, body func()) {
 }
 
 func row(body func()) { ui.Row().Style(across).Children(body) }
-func field(title string, control func()) {
-	row(func() {
-		ui.Text(title).Style(bold, s.Width(145), s.FontSize(13))
-		control()
-	})
-}
-func textField(label, initial, placeholder string, changed func(string)) {
+func textField(label, initial, placeholder string, width float32, changed func(string)) {
 	v := ui.NewSignal(initial)
-	field(label, func() {
-		input(v).Placeholder(placeholder).OnChange(func() { changed(v.Peek()) }).Label(label).Style(flex, s.Height(44))
+	row(func() {
+		ui.Text(label).Style(flex, bold, s.FontSize(13))
+		input(v).Placeholder(placeholder).OnChange(func() { changed(v.Peek()) }).Label(label).Style(s.Width(width), s.Height(42))
 	})
 }
 func toggle(title string, on bool, change func(bool)) ui.Element {
@@ -44,10 +52,11 @@ func toggle(title string, on bool, change func(bool)) ui.Element {
 }
 
 func (c *console) number(m object, key, label, placeholder string, optional bool) {
-	c.numericField(m, key, label, placeholder, optional, false)
-}
-func (c *console) numericField(m object, key, label, placeholder string, optional, audio bool) {
-	textField(label, str(m[key]), placeholder, func(text string) {
+	width := float32(144)
+	if key == "ownerRoomId" || key == "rate" {
+		width = 196
+	}
+	textField(label, str(m[key]), placeholder, width, func(text string) {
 		text = strings.TrimSpace(text)
 		if text == "" && optional {
 			if key == "rate" || key == "ownerRoomId" {
@@ -60,9 +69,6 @@ func (c *console) numericField(m object, key, label, placeholder string, optiona
 		} else {
 			m[key] = text
 		}
-		if audio {
-			c.audioDirty = true
-		}
 		c.edit()
 	})
 }
@@ -74,7 +80,7 @@ func (c *console) readings(m object) {
 		row(func() {
 			input(original).Placeholder(c.t("原文", "Original")).Style(flex, s.Width(0))
 			ui.Text("→").Style(note)
-			input(reading).Placeholder(c.t("读音，留空则跳过", "Read as, blank to skip")).Style(flex, s.Width(0))
+			input(reading).Placeholder(c.t("读音，留空则跳过", "Read as, blank to skip")).Style(flex, s.Width(0), s.Grow(1.6))
 			button(c.t("添加", "Add")).OnClick(func() {
 				key := original.Peek()
 				if key == "" {
@@ -213,21 +219,66 @@ func (c *console) preview(author string, selected *ui.Signal[string]) {
 
 func (c *console) speech() {
 	def := obj(c.current.Config, "default")
-	group(c.t("默认音色", "Default voice"), func() {
-		selected := ui.NewSignal(str(def["voice"]))
-		c.voicePicker(selected, "", func(id string) { def["voice"] = id; c.edit() })
-		c.number(def, "rate", c.t("语速", "Rate"), c.t("系统默认 · 每分钟字数", "System default · words per minute"), true)
-		textField(c.t("输出设备", "Output device"), str(def["audioDevice"]), c.t("系统默认", "System default"), func(value string) { def["audioDevice"] = value; c.edit() })
-		rule()
-		c.preview("", selected)
+	settingsColumns(func() {
+		group(c.t("默认音色", "Default voice"), func() {
+			selected := ui.NewSignal(str(def["voice"]))
+			c.voicePicker(selected, "", func(id string) { def["voice"] = id; c.edit() })
+			c.number(def, "rate", c.t("语速（字/分钟）", "Rate (words/min)"), c.t("系统默认", "System default"), true)
+			textField(c.t("输出设备", "Output device"), str(def["audioDevice"]), c.t("系统默认", "System default"), 196, func(value string) { def["audioDevice"] = value; c.edit() })
+			rule()
+			c.preview("", selected)
+		})
+		c.readings(def)
+	}, func() {
+		group(c.t("播放增益", "Playback gain"), func() {
+			gains := obj(def, "playbackGains")
+			c.gainControl(gains, "native", "macOS")
+			c.gainControl(gains, "edge", "Microsoft Edge")
+			c.gainControl(gains, "fish", "Fish Audio")
+			rule()
+			ui.Text(c.t("0 静音 · 1 原始音量 · 2 双倍音量", "0 muted · 1 original · 2 double volume")).Style(note)
+		})
 	})
-	group(c.t("播放增益", "Playback gain"), func() {
-		for _, key := range []string{"native", "edge", "fish"} {
-			c.numericField(obj(def, "playbackGains"), key, map[string]string{"native": "macOS", "edge": "Microsoft Edge", "fish": "Fish Audio"}[key], "0 – 2", false, true)
+}
+
+// The slider steps by hundredths. Typed values keep their original precision.
+func (c *console) gainControl(gains object, key, label string) {
+	initial := str(gains[key])
+	if initial == "" {
+		initial = "1"
+	}
+	text := ui.NewSignal(initial)
+	start, err := strconv.ParseFloat(initial, 64)
+	if err != nil || !(start >= 0 && start <= 2) {
+		start = 1
+	}
+	position := ui.NewSignal(start)
+	sync := func(raw string) any {
+		value, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+		if err != nil || !(value >= 0 && value <= 2) {
+			return raw
 		}
-		ui.Text(c.t("0 静音 · 1 原始音量 · 2 双倍音量", "0 muted · 1 original · 2 double volume")).Style(note)
+		position.Set(value)
+		return value
+	}
+	edit := func(v any) {
+		gains[key] = v
+		c.audioDirty = true
+		c.edit()
+	}
+	ui.Column().Children(func() {
+		row(func() {
+			ui.Text(label).Style(flex, bold, s.FontSize(14))
+			input(text).Label(label+" "+c.t("增益值", "gain value")).Style(s.Width(82), s.Height(34)).OnChange(func() {
+				edit(sync(text.Peek()))
+			})
+		})
+		gainSlider(label+c.t(" 播放增益", " gain"), position).OnChange(func() {
+			raw := strconv.FormatFloat(position.Peek(), 'f', 2, 64)
+			text.Set(raw)
+			edit(sync(raw))
+		})
 	})
-	c.readings(def)
 }
 
 var eventTypes = []section{
@@ -238,59 +289,67 @@ var eventTypes = []section{
 func (c *console) events() {
 	cfg := c.current.Config
 	events := obj(cfg, "events")
-	group(c.t("选择需要播报的事件", "Announcements"), func() {
-		for _, e := range eventTypes {
-			toggle(c.name(e), events[e.key] == true, func(on bool) { events[e.key] = on; c.edit() })
-		}
-	})
-	group(c.t("直播间与队列", "Rooms and queue"), func() {
-		textField(c.t("直播间列表", "Room IDs"), strings.Join(list(cfg, "roomIds"), ", "), c.t("用逗号分隔，留空为全部", "Comma-separated, blank for all"), func(raw string) {
-			ids := []any{}
-			for _, v := range strings.Fields(strings.NewReplacer(",", " ", "，", " ").Replace(raw)) {
-				n, err := strconv.ParseUint(v, 10, 53)
-				if err != nil {
-					ids = append(ids, v)
-				} else {
-					ids = append(ids, n)
-				}
+	settingsColumns(func() {
+		group(c.t("选择需要播报的事件", "Announcements"), func() {
+			for _, e := range eventTypes {
+				toggle(c.name(e), events[e.key] == true, func(on bool) { events[e.key] = on; c.edit() })
 			}
-			cfg["roomIds"] = ids
-			c.edit()
 		})
-		toggle(c.t("通过网页连接补充互动事件（重启生效）", "Web fallback for interactions (restart required)"), cfg["followWebFallback"] == true, func(v bool) { cfg["followWebFallback"] = v; c.edit() })
-		for _, k := range []section{{"maxQueueSize", "队列上限", "Queue size"}, {"maxAgeSeconds", "等待时限（秒）", "Max wait (s)"}, {"maxLength", "最大播报字数", "Max characters"}} {
-			c.number(cfg, k.key, c.name(k), "", false)
-		}
+	}, func() {
+		group(c.t("直播间与队列", "Rooms and queue"), func() {
+			textField(c.t("直播间列表", "Room IDs"), strings.Join(list(cfg, "roomIds"), ", "), c.t("用逗号分隔，留空为全部", "Comma-separated, blank for all"), 248, func(raw string) {
+				ids := []any{}
+				for _, v := range strings.Fields(strings.NewReplacer(",", " ", "，", " ").Replace(raw)) {
+					n, err := strconv.ParseUint(v, 10, 53)
+					if err != nil {
+						ids = append(ids, v)
+					} else {
+						ids = append(ids, n)
+					}
+				}
+				cfg["roomIds"] = ids
+				c.edit()
+			})
+			toggle(c.t("通过网页连接补充互动事件（重启生效）", "Web fallback for interactions (restart required)"), cfg["followWebFallback"] == true, func(v bool) { cfg["followWebFallback"] = v; c.edit() })
+			rule()
+			for _, k := range []section{{"maxQueueSize", "队列上限", "Queue size"}, {"maxAgeSeconds", "等待时限（秒）", "Max wait (s)"}, {"maxLength", "最大播报字数", "Max characters"}} {
+				c.number(cfg, k.key, c.name(k), "", false)
+			}
+		})
 	})
 }
+
 func (c *console) rules() {
 	cfg := c.current.Config
-	group(c.t("观众换音", "Viewer voice changes"), func() {
-		c.number(obj(cfg, "default"), "dailyVoiceChangeLimit", c.t("每日换音次数", "Daily limit"), "", false)
-		c.number(cfg, "ownerRoomId", c.t("主播房间号", "Owner room"), c.t("可留空", "Optional"), true)
-		ui.Text(c.t("观众发送 /voice 加音色名可更换音色。可在语音服务中按服务授权，也可以在观众管理中单独锁定。", "Viewers can send /voice followed by a voice name. Manage access in Services and lock individual voices in Viewers.")).Style(note)
-	})
-	group(c.t("指令示例", "Command examples"), func() {
-		for _, p := range c.providers() {
-			allowed := includes(cfg, "voiceCommandProviders", p.ID)
-			if p.ID == "fish" {
-				allowed = cfg["allowFishAudioVoiceCommands"] == true
+	settingsColumns(func() {
+		group(c.t("观众换音", "Viewer voice changes"), func() {
+			c.number(obj(cfg, "default"), "dailyVoiceChangeLimit", c.t("每日换音次数", "Daily limit"), "", false)
+			c.number(cfg, "ownerRoomId", c.t("主播房间号", "Owner room"), c.t("可留空", "Optional"), true)
+			ui.Text(c.t("观众发送 /voice 加音色名可更换音色。可在语音服务中按服务授权，也可以在观众管理中单独锁定。", "Viewers can send /voice followed by a voice name. Manage access in Services and lock individual voices in Viewers.")).Style(note)
+		})
+	}, func() {
+		group(c.t("指令示例", "Command examples"), func() {
+			for _, p := range c.providers() {
+				allowed := includes(cfg, "voiceCommandProviders", p.ID)
+				if p.ID == "fish" {
+					allowed = cfg["allowFishAudioVoiceCommands"] == true
+				}
+				if !allowed {
+					continue
+				}
+				example := p.ID + ":…"
+				if p.ID == "native" {
+					example = "Tingting"
+				}
+				if p.ID == "edge" {
+					example = "edge:zh-CN-XiaoxiaoNeural"
+				}
+				if len(p.Voices) > 0 {
+					example = p.Voices[0].Name
+				}
+				ui.Text(fmt.Sprintf("%s   ·   /voice %s", p.Name, example)).Style(note)
 			}
-			if !allowed {
-				continue
-			}
-			example := p.ID + ":…"
-			if p.ID == "native" {
-				example = "Tingting"
-			}
-			if p.ID == "edge" {
-				example = "edge:zh-CN-XiaoxiaoNeural"
-			}
-			if len(p.Voices) > 0 {
-				example = p.Voices[0].Name
-			}
-			ui.Text(fmt.Sprintf("%s   ·   /voice %s", p.Name, example)).Style(note)
-		}
-		button(c.t("管理服务", "Manage services")).OnClick(func() { c.page.Set("services") })
+			button(c.t("管理服务", "Manage services")).Style(s.AlignSelf(s.Start)).OnClick(func() { c.page.Set("services") })
+		})
 	})
 }

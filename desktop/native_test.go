@@ -109,3 +109,113 @@ func TestNativeSettingsRequest(t *testing.T) {
 		t.Fatalf("lost conflict: %v", err)
 	}
 }
+
+func TestServiceDirectory(t *testing.T) {
+	c := &console{}
+	view := ui.NewTester(func() {
+		c.initSignals()
+		c.locale = ui.NewSignal("简体中文")
+		c.serviceDirectory([]provider{
+			{ID: "native", Name: "系统音色"},
+			{ID: "fish", Name: "Fish Audio", Env: []string{"FISH_AUDIO_S3_PRO_FREE_API_KEY"}},
+			{ID: "mimo", Name: "Xiaomi MiMo", Model: "mimo-v2.5-tts", Env: []string{"MIMO_API_KEY"}, Missing: []string{"MIMO_API_KEY"}},
+		})
+	}, 240, 510)
+	defer view.Close()
+	click := func(text string) {
+		t.Helper()
+		if err := view.Click(text); err != nil {
+			t.Fatalf("click %s: %v, text %q", text, err, view.Texts())
+		}
+		view.Frame()
+	}
+	click("全部服务")
+	click("未配置")
+	if view.HasText("Fish Audio") || !view.HasText("Xiaomi MiMo") {
+		t.Fatalf("credential filter: %q", view.Texts())
+	}
+	click("Xiaomi MiMo")
+	click("搜索语音服务")
+	view.Type("V2.5")
+	view.Frame()
+	if !view.HasText("Xiaomi MiMo") {
+		t.Fatalf("model search: %q", view.Texts())
+	}
+	view.Type("x")
+	view.Frame()
+	if !view.HasText("没有匹配的服务") || c.service.Peek() != "mimo" || c.dirty.Peek() {
+		t.Fatalf("filtering changed the selection or draft: %q", view.Texts())
+	}
+}
+
+func TestSpeechLayoutAndGainEditing(t *testing.T) {
+	gains := object{"native": 1.0, "edge": 1.0, "fish": 1.0}
+	c := &console{current: snapshot{Config: object{"default": object{"playbackGains": gains}}}}
+	view := ui.NewTester(func() {
+		c.initSignals()
+		c.locale = ui.NewSignal("English")
+		c.sample = ui.NewSignal("")
+		c.speech()
+	}, 940, 506)
+	defer view.Close()
+	for _, width := range []float32{940, 1120, 1600} {
+		view.Resize(width, 540)
+		view.Frame()
+		left, ok := view.Find("Default voice")
+		right, found := view.Find("Playback gain")
+		if !ok || !found || left.Y != right.Y || left.X+left.W >= right.X || right.X+right.W > width || right.X-left.X > 530 {
+			t.Fatalf("columns at width %v: %+v %+v", width, left, right)
+		}
+	}
+	if c.audioDirty || c.dirty.Peek() {
+		t.Fatal("layout changes edited gain")
+	}
+	if err := view.Focus("macOS gain value"); err != nil {
+		t.Fatal(err)
+	}
+	view.Key(ui.Cmd, ui.KeyA)
+	view.Type("0.735")
+	view.Frame()
+	if gains["native"] != 0.735 || !c.audioDirty || !c.dirty.Peek() {
+		t.Fatalf("typed gain: %v", gains)
+	}
+	if err := view.Focus("macOS gain"); err != nil {
+		t.Fatal(err)
+	}
+	view.Key(0, ui.KeyEnd)
+	view.Frame()
+	if gains["native"] != 2.0 || gains["edge"] != 1.0 || gains["fish"] != 1.0 {
+		t.Fatalf("slider: %v", gains)
+	}
+}
+
+func TestLogTable(t *testing.T) {
+	c := &console{}
+	failure := logItem{ID: 1, Type: "system", Content: "speechFailed"}
+	failure.Details.Reason = "请求超时"
+	failure.Details.ReasonEn = "Timed out"
+	failure.Details.Message = "原始弹幕"
+	entries := []logItem{
+		{ID: 3, Type: "text", Author: "Mika", Room: 12345, Content: "第一行\n第二行"},
+		{ID: 2, Type: "like", Author: "Ada", Room: 12345},
+		failure,
+	}
+	view := ui.NewTester(func() {
+		applyTheme()
+		c.locale = ui.NewSignal("简体中文")
+		c.logTable(ui.NewSignal(&historyPage{Entries: entries}), map[string]string{"text": "普通弹幕", "like": "点赞", "system": "系统"})
+	}, 892, 260)
+	defer view.Close()
+	view.Frame()
+	for _, label := range []string{"时间", "事件类型", "观众", "消息内容", "直播间", "第一行 第二行", "点赞了直播间", "语音播报失败 · 请求超时 · 原始弹幕"} {
+		if !view.HasText(label) {
+			t.Fatalf("missing %q: %q", label, view.Texts())
+		}
+	}
+	message, _ := view.Find("第一行 第二行")
+	next, _ := view.Find("点赞了直播间")
+	room, ok := view.Find("#12345")
+	if !ok || message.H >= next.Y-message.Y || message.X != next.X || room.X <= message.X || room.X+room.W > 892 {
+		t.Fatalf("expected a single aligned row: %+v %+v %+v", message, next, room)
+	}
+}

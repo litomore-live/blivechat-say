@@ -225,17 +225,12 @@ func (c *console) layout(prefs string) {
 				c.services()
 			case "history":
 				c.history()
-			default:
-				scroll(func() {
-					switch c.page.Peek() {
-					case "voice":
-						c.speech()
-					case "events":
-						c.events()
-					case "rules":
-						c.rules()
-					}
-				})
+			case "voice":
+				c.speech()
+			case "events":
+				c.events()
+			case "rules":
+				c.rules()
 			}
 		})
 	})

@@ -80,7 +80,7 @@ func (c *console) viewers() {
 		return result
 	}, slices.Equal)
 	ui.Row().Style(flex, s.Align(s.Stretch)).Children(func() {
-		ui.Column().Style(s.Width(240), s.Padding(14), s.Gap(12), s.Background(white), s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
+		ui.Column().Style(directoryStyle).Children(func() {
 			row(func() {
 				searchBox(search).Placeholder(c.t("搜索或输入昵称", "Search or add")).Style(flex)
 				button("+").Label(c.t("添加观众", "Add viewer")).Disabled(func() bool { return strings.TrimSpace(search.Get()) == "" }).OnClick(func() {
@@ -99,7 +99,7 @@ func (c *console) viewers() {
 				ui.Text(func() string { return fmt.Sprint(len(names.Get())) }).Style(note)
 			})
 			ui.List(names, func(name string) string { return name }, func(name string, r ui.ListRow) {
-				ui.Row().Style(across, s.Padding(9, 6)).Children(func() {
+				ui.Row().Style(directoryRow).Children(func() {
 					ui.Image(logo).Style(s.Size(20))
 					ui.Text(name).Style(flex, oneLine)
 				})
@@ -187,7 +187,7 @@ func (c *console) viewerEditor(name string, users object) {
 			toggle(c.name(k), includes(cfg, k.key, name), func(v bool) { member(cfg, k.key, name, v); c.edit() })
 		}
 		if user == nil {
-			button(c.t("添加个性化设置", "Customize viewer")).OnClick(func() {
+			button(c.t("添加个性化设置", "Customize viewer")).Style(s.AlignSelf(s.Start)).OnClick(func() {
 				if users[name] == nil {
 					users[name] = object{}
 				}
@@ -197,7 +197,7 @@ func (c *console) viewerEditor(name string, users object) {
 		}
 		toggle(c.t("只读弹幕内容", "Read message body only"), user["chatBodyOnly"] == true, func(on bool) { user["chatBodyOnly"] = on; c.edit() })
 		for _, k := range []section{{"spokenName", "播报昵称", "Spoken name"}, {"bilibiliUid", "哔哩哔哩 UID", "Bilibili UID"}} {
-			textField(c.name(k), str(user[k.key]), c.t("选填", "Optional"), func(value string) {
+			textField(c.name(k), str(user[k.key]), c.t("选填", "Optional"), 280, func(value string) {
 				if value == "" {
 					delete(user, k.key)
 				} else {
@@ -211,7 +211,7 @@ func (c *console) viewerEditor(name string, users object) {
 	})
 	if user != nil {
 		c.readings(user)
-		button(c.t("移除个性化设置", "Remove preferences")).OnClick(func() {
+		button(c.t("移除个性化设置", "Remove preferences")).Style(s.AlignSelf(s.Start)).OnClick(func() {
 			if !c.confirm("移除这位观众的个性化设置？", "Remove preferences for this viewer?") {
 				return
 			}

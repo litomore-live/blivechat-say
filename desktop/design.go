@@ -46,8 +46,10 @@ func spacer() { ui.Box().Style(s.Grow(1)) }
 func rule()   { ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(line)) }
 
 var (
-	dropdown  = s.Of(stroke, s.Height(36), s.Background(white), s.Hover(s.Background(paper)))
-	inputLook = s.Of(stroke, s.Height(44), s.Padding(0, 12), s.Background(white), s.FontSize(14))
+	directoryStyle = s.Of(s.Width(240), s.Padding(14), s.Gap(12), s.Background(white), s.BorderWidth(0, 1, 0, 0), s.BorderColor(line))
+	directoryRow   = s.Of(across, s.Padding(9, 6))
+	dropdown       = s.Of(stroke, s.Height(36), s.Background(white), s.Hover(s.Background(paper)))
+	inputLook      = s.Of(stroke, s.Height(44), s.Padding(0, 12), s.Background(white), s.FontSize(14))
 )
 
 func applyTheme() {
@@ -121,4 +123,23 @@ func liveSwitch(v *ui.Signal[bool], label string) ui.Element {
 				}))
 		})
 	})
+}
+
+func centered(width float32) s.Attr {
+	return s.Of(s.Width(s.Fill), s.MaxWidth(width), s.AlignSelf(s.Center))
+}
+
+func gainSlider(label string, value *ui.Signal[float64]) ui.Element {
+	slider := ui.SliderBase(value, 0, 2, ui.SliderOptions{Step: 0.01, LargeStep: 0.1}).Label(label).Style(s.Height(22), s.HitSlop(4), s.Radius(4))
+	slider.Draw(func(p *ui.Painter, r ui.Rect) {
+		y := r.Y + r.H/2
+		x := r.X + 10 + (r.W-20)*float32(value.Peek()/2)
+		p.Fill(ui.Rect{X: r.X, Y: y - 5, W: r.W, H: 10}, ink, 4)
+		p.Fill(ui.Rect{X: r.X + 2, Y: y - 3, W: r.W - 4, H: 6}, paper, 2)
+		p.Fill(ui.Rect{X: r.X + 2, Y: y - 3, W: x - r.X - 2, H: 6}, lavender, 2)
+		p.Fill(ui.Rect{X: x - 10, Y: y - 10, W: 20, H: 20}, ink, 4)
+		p.Fill(ui.Rect{X: x - 8, Y: y - 8, W: 16, H: 16}, pink, 2)
+	})
+	ui.Effect(func() { value.Get(); slider.Repaint() })
+	return slider
 }
