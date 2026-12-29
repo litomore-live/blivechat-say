@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {editViewerVoice, filterViewers, viewerList} from '../ui/src/viewer-list.ts';
+import {activeViewer, editViewerVoice, filterViewers, viewerList} from '../ui/src/viewer-list.ts';
 
 const baseline = {
   voiceChanges: {},
@@ -23,6 +23,20 @@ test('viewer list merges rules, live voices and both ignore lists by exact nickn
   assert.deepEqual(names(filterViewers(rows, 'all', 'aLiCe')), ['Alice']);
   assert.deepEqual(names(filterViewers(rows, 'all', 'LIVE')), ['Dan']);
   assert.deepEqual(names(filterViewers(rows, 'ignored', 'live')), []);
+});
+
+test('automatic selection waits for live voices and uses the first merged viewer', () => {
+  const draft = {...baseline, users: {Bravo: {}}, ignoredUsers: [], ignoredEnterUsers: []};
+  const pick = (state, selected = '') => activeViewer(viewerList(draft, draft, state, label), selected, state)?.name;
+  const state = {Alpha: {voice: 'live'}};
+  assert.equal(pick(null), undefined);
+  assert.equal(pick({}), 'Bravo');
+  assert.equal(pick(state), 'Alpha');
+  assert.equal(pick(null, 'Bravo'), 'Bravo');
+  assert.equal(pick(state, 'Bravo'), 'Bravo');
+  assert.equal(pick({...state, Aaron: {voice: 'new'}}, 'Alpha'), 'Alpha');
+  assert.equal(pick({}, 'Alpha'), 'Bravo');
+  assert.equal(activeViewer([], '', {}), undefined);
 });
 
 test('draft changes include ignore-only edits and pending removals until saved', () => {

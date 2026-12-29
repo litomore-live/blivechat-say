@@ -6,7 +6,7 @@ import {useMessages} from './i18n';
 import {displayVoice, Field, NumberField, ReplacementEditor, Switch, VoicePicker, type VoiceOptions} from './fields';
 import {PreviewForm, usePreview, type PanelProps} from './panels';
 import {isDemo, request, type Draft, type Snapshot, type ViewerDraft, type ViewerVoiceState} from './settings';
-import {editViewerVoice, filters, filterViewers, viewerList, type Filter, type Viewer} from './viewer-list';
+import {activeViewer, editViewerVoice, filters, filterViewers, viewerList, type Filter, type Viewer} from './viewer-list';
 
 type Props = PanelProps & {
   visible: boolean;
@@ -81,7 +81,7 @@ export function ViewersPanel(props: Props) {
     [draft, baseline, viewerState, voices, t]);
   const profiles = useProfiles(viewers, props.visible);
   const visible = filterViewers(viewers, filter, query);
-  const active = viewers.find(row => row.name === selected) ?? viewers[0];
+  const active = activeViewer(viewers, selected, viewerState);
   const name = active?.name ?? '';
   const exists = viewers.some(row => row.name === query);
   const changed = viewers.filter(row => row.changed).length;
@@ -110,6 +110,7 @@ export function ViewersPanel(props: Props) {
   }, [detail]);
 
   function locate() {
+    if (!active) return;
     setDetail(false);
     if (!visible.includes(active)) {
       locating.current = true;
@@ -192,8 +193,8 @@ export function ViewersPanel(props: Props) {
       {active ? <ViewerEditor profile={profiles.get(name)} key={name} {...props} row={active} locate={locate} /> :
         <div className="viewer-empty">
           <h2>{t.viewerSettings}</h2>
-          <p>{t.emptyViewer}</p>
-          {!adding && <button type="button" className="button primary" onClick={toggleAdd}><Plus size={16} />{t.add}</button>}
+          <p>{viewerState === null ? viewerError || t.loadingViewers : t.emptyViewer}</p>
+          {viewerState !== null && !adding && <button type="button" className="button primary" onClick={toggleAdd}><Plus size={16} />{t.add}</button>}
         </div>}
     </section>
   </div>;

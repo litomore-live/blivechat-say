@@ -36,6 +36,11 @@ export function viewerList(draft: Draft, baseline: Draft, state: ViewerVoiceStat
 
 export type Viewer = ReturnType<typeof viewerList>[number];
 
+export function activeViewer(viewers: Viewer[], selected: string, state: ViewerVoiceState | null) {
+  // A manual choice can precede the first response. Only auto-select from the merged list.
+  return viewers.find(row => row.name === selected) ?? (state === null ? undefined : viewers[0]);
+}
+
 export function editViewerVoice(draft: Draft, {name, user, saved, live}: Viewer, voice: string, locked: boolean) {
   let users = draft.users;
   let voiceChanges = draft.voiceChanges;
