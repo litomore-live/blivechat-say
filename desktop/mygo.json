@@ -1,4 +1,7 @@
 {
   "name": "LitoMore Live",
-  "identifier": "live.litomore.blivechat-say"
+  "identifier": "live.litomore.blivechat-say",
+  "macos": {
+    "icon": "icons/Live.icns"
+  }
 }

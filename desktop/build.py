@@ -179,16 +179,7 @@ def main():
                 CFBundleIconFile='Live.icns', LSUIElement=True, NSHighResolutionCapable=True,
                 NSAppTransportSecurity={'NSAllowsLocalNetworking': True})
     (MAC.parent / 'Info.plist').write_bytes(plistlib.dumps(info))
-    icons = CACHE / 'Live.iconset'
-    icons.mkdir(exist_ok=True)
-    for size in (16, 32, 128, 256, 512):
-        for scale in (1, 2):
-            filename = f'icon_{size}x{size}' + ('@2x' if scale == 2 else '') + '.png'
-            pixels = str(size * scale)
-            run('rsvg-convert', '-w', pixels, '-h', pixels, '--keep-aspect-ratio',
-                '--page-width', pixels, '--page-height', pixels, '--top', str(size * scale // 14),
-                PROJECT / 'ui/src/assets/speech.svg', '-o', icons / filename)
-    run('iconutil', '-c', 'icns', icons, '-o', RES / 'Live.icns')
+    shutil.copy2(HERE / 'icons/Live.icns', RES / 'Live.icns')
     run('codesign', '--force', '--sign', '-', APP)
     print(APP)
 

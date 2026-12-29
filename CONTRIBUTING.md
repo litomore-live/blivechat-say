@@ -36,7 +36,7 @@ npm run desktop:dev -- --voices ../voices --blivechat ../blivechat
 
 ## Build the MyGo desktop preview
 
-The preview targets **Apple Silicon Macs**. Install Xcode Command Line Tools, Git, Go 1.27.5 or newer, Python 3.12 or newer, uv, Node.js 24 or newer with npm, and `rsvg-convert` (Homebrew package `librsvg`). The first build needs internet access.
+The preview targets **Apple Silicon Macs**. Install Xcode Command Line Tools, Git, Go 1.27.5 or newer, Python 3.12 or newer, uv and Node.js 24 or newer with npm. The first build needs internet access.
 
 Only this repository is required for a standard build. If you already have a checkout, start at `npm ci` in its root.
 
@@ -50,7 +50,7 @@ open "desktop/dist/LitoMore Live.app"
 
 [The builder](desktop/build.py) downloads and checks the SHA-256 digests of [Voices at f775e87](https://github.com/litomore-live/voices/tree/f775e87c33461fd8baa9c179f76af30afeb09d30), [BLiveChat at 848409d](https://github.com/xfgryujk/blivechat/tree/848409df78d2cca65d3cc8ffe938eb6b6f261b76), Node.js 24.24.0 and CPython 3.12.16. It caches downloads and upstream sources in `~/Library/Caches/live.litomore.blivechat-say/`. Update the revision and digest together when changing a pin.
 
-The build compiles the native windows, the plugin and BLiveChat web interfaces, and the Swift helpers, then packages the services and runtimes inside the app. Running `go run .` alone skips those resources. Quit the app from the menu bar before rebuilding. The app is ad hoc signed for local testing and has no Apple notarization.
+The development and standalone apps share the macOS icon in [`desktop/icons/Live.icns`](desktop/icons/Live.icns). The build compiles the native windows, the plugin and BLiveChat web interfaces, and the Swift helpers, then packages the services and runtimes inside the app. Running `go run .` alone skips those resources. Quit the app from the menu bar before rebuilding. The app is ad hoc signed for local testing and has no Apple notarization.
 
 ### Use local Voices or BLiveChat changes
 
