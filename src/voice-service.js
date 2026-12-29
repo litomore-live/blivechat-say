@@ -1,3 +1,4 @@
+import {cloudSources, providerVoices} from './providers.js';
 import {getVoices} from '../../voices/src/index.js';
 import {voiceNames, withVoiceNames} from '../../voices/src/picker-names.js';
 import {defaultFishVoice, fishVoice, isFishVoice} from './fish-audio.js';
@@ -10,6 +11,7 @@ export function resolveVoice(input, catalog) {
 }
 
 export async function listVoices(source = 'native', enumerate = getVoices) {
+  if (cloudSources.includes(source)) return providerVoices(source);
   if (source === 'fish') return [fishVoice(defaultFishVoice)];
   return withVoiceNames(await enumerate({source}));
 }
@@ -21,5 +23,6 @@ export async function configuredVoices(config) {
   const fish = [...preferred.filter(isFishVoice), ...Object.keys(saved).map(id => `fish:${id}`)];
   const online = fish.length ? [...new Set([defaultFishVoice, ...fish])]
     .map(voice => fishVoice(voice, saved[voice.slice(5).toLowerCase()])) : [];
-  return [...await listVoices(hasEdge ? 'all' : 'native'), ...online];
+  const extra = [...(config.customProviderVoices ?? []), ...preferred];
+  return [...await listVoices(hasEdge ? 'all' : 'native'), ...online, ...cloudSources.flatMap(id => providerVoices(id, extra))];
 }

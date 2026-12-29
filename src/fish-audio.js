@@ -1,5 +1,6 @@
 import example from '../config.example.json' with {type: 'json'};
 import {playOnlineAudio, runPlayback} from './playback.js';
+import {providers} from './providers.js';
 import {LocalizedError} from './localized-error.js';
 
 export const defaultFishVoice = 'fish:default';
@@ -16,7 +17,7 @@ export function fishVoice(voice, displayName) {
   };
 }
 
-const apiKeyName = 'FISH_AUDIO_S3_PRO_FREE_API_KEY';
+const [apiKeyName] = providers.fish.env;
 const apiOrigin = 'https://api.fish.audio';
 function apiKey() {
   const key = process.env[apiKeyName]?.trim();

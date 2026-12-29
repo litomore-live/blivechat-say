@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {Check, CircleAlert, FileText, Languages, Monitor, RotateCcw, Save} from 'lucide-react';
 import {Masthead, PixelIcon} from './pixels';
 import {EventsPanel, RulesPanel, VoicePanel} from './panels';
+import {ServicesPanel} from './services';
 import {HistoryPanel} from './history';
 import {ViewersPanel} from './viewers';
 import {audioSettings, errorText, request, settingsUpdate, toDraft, withoutAudioSettings, type Draft, type Snapshot,
@@ -10,14 +11,14 @@ import {audioSettings, errorText, request, settingsUpdate, toDraft, withoutAudio
 import {LocaleContext, messages, readLocale, setDocumentLocale} from './i18n';
 import './style.css';
 
-const pages = ['viewers', 'voice', 'events', 'rules', 'history'] as const;
+const pages = ['viewers', 'voice', 'services', 'events', 'rules', 'history'] as const;
 
 function App() {
   const [locale, setLocale] = useState(readLocale);
   const t = messages[locale];
   useEffect(() => setDocumentLocale(locale), [locale]);
 
-  const [page, setPage] = useState<typeof pages[number]>(location.hash === '#history' ? 'history' : 'viewers');
+  const [page, setPage] = useState<typeof pages[number]>(pages.find(item => '#' + item === location.hash) ?? 'viewers');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<Draft | null>(null);
@@ -166,7 +167,14 @@ function App() {
   const savedFish = Object.entries(draft?.fishAudioVoices ?? {}).map(([id, name]) => ({
     name: `fish:${id}`, displayName: name || `Fish Audio · ${id}`,
   }));
-  const voices = {native, edge, fish: [...fish, ...savedFish], edgeLoading, loadEdge,
+  const providers = (snapshot?.providers ?? []).map(item => {
+    const custom = (draft?.customProviderVoices ?? []).filter(key => key.startsWith(item.id + ':')
+      && !item.voices.some(voice => voice.name === key));
+    return {...item, voices: [...item.voices, ...custom.map(name => ({
+      name, displayName: item.name + ' · ' + name.slice(item.id.length + 1),
+    }))]};
+  });
+  const voices = {native, edge, providers, enabledProviders: draft?.enabledProviders ?? [], fish: [...fish, ...savedFish], edgeLoading, loadEdge,
     nativeError: errorText(nativeError, locale), edgeError: errorText(edgeError, locale), fishError: errorText(fishError, locale)};
   const platform = snapshot?.platform === 'win32' ? 'Windows' : 'macOS';
   const status = loading ? t.loading : saving ? t.saving : dirty ? t.dirty : snapshot ? t.loaded : t.notLoaded;
@@ -177,7 +185,7 @@ function App() {
       <nav aria-label={t.pages}>
         {pages.map(item => <button type="button" key={item} aria-current={page === item ? 'page' : undefined} onClick={() => {
           setPage(item);
-          history.replaceState(null, '', item === 'history' ? '#history' : location.pathname + location.search);
+          history.replaceState(null, '', item === 'viewers' ? location.pathname + location.search : '#' + item);
         }}>
           <PixelIcon name={item} /><span>{t[item]}</span>
         </button>)}
@@ -201,7 +209,8 @@ function App() {
       {message && <div className="notice" role="status"><Check size={18} />{t[message]}</div>}
       {page === 'history' && <LocaleContext value={locale}><HistoryPanel /></LocaleContext>}
       {draft && snapshot && baseline && <LocaleContext value={locale}><fieldset className="panels" disabled={saving || loading} aria-label={t.settings}>
-        {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} toggleFish={toggleFish} />}
+        {page === 'voice' && <VoicePanel draft={draft} change={change} platform={snapshot.platform} voices={voices} />}
+        {page === 'services' && <ServicesPanel draft={draft} change={change} snapshot={snapshot} voices={voices} toggleFish={toggleFish} />}
         {page === 'events' && <EventsPanel draft={draft} change={change} />}
         {page === 'rules' && <RulesPanel draft={draft} change={change} />}
         <div className="viewer-page" hidden={page !== 'viewers'}>

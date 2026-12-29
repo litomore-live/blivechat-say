@@ -4,6 +4,7 @@ import {dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import example from '../config.example.json' with {type: 'json'};
 import {isFishModelId, isFishVoice} from './fish-audio.js';
+import {cloudSources, cloudSource, validCloudVoice} from './providers.js';
 import {LocalizedError} from './localized-error.js';
 
 export function configPath(env = process.env, home = homedir()) {
@@ -70,6 +71,14 @@ export function validateConfig(input, platform = process.platform) {
     events[key] = enabled;
   }
   const config = {...defaults, ...settings, default: {...defaults.default, ...settings.default}, users: {...settings.users}, events, ui};
+  if (!Array.isArray(config.enabledProviders) || config.enabledProviders.some(id => !cloudSources.includes(id))
+    || new Set(config.enabledProviders).size !== config.enabledProviders.length) {
+    throw new LocalizedError('Invalid or duplicate speech provider.', '语音服务无效或重复');
+  }
+  if (!Array.isArray(config.customProviderVoices) || !config.customProviderVoices.every(validCloudVoice)
+    || new Set(config.customProviderVoices).size !== config.customProviderVoices.length) {
+    throw new LocalizedError('Invalid or duplicate provider voice ID.', '服务音色 ID 无效或重复');
+  }
   const fishAudioVoices = {};
   for (const [id, name] of Object.entries(settings.fishAudioVoices ?? defaults.fishAudioVoices)) {
     if (!isFishModelId(id) || typeof name !== 'string') {
@@ -202,13 +211,16 @@ export function preferredVoice(config, author) {
   return userSettings(config, author)?.voice ?? config.default.voice;
 }
 
+export function voiceDisabled(config, voice) {
+  const id = cloudSource(voice);
+  return id ? !config.enabledProviders.includes(id) : !config.fishAudioEnabled && isFishVoice(voice);
+}
+
 export function speechOptions(config, {platform = process.platform, author, catalog, language, autoSelectVoice = false, voice: override} = {}) {
   const {voice, rate, audioDevice, volume} = config.default;
   const preferred = preferredVoice(config, author);
   let selectedVoice = override || (catalog && (preferred || autoSelectVoice) ? catalog.select(preferred, language, voice) : preferred);
-  if (!config.fishAudioEnabled && isFishVoice(selectedVoice)) {
-    selectedVoice = isFishVoice(voice) ? '' : voice;
-  }
+  if (voiceDisabled(config, selectedVoice)) selectedVoice = voiceDisabled(config, voice) ? '' : voice;
   const options = {skipRunningCheck: true};
   if (selectedVoice) options.voice = selectedVoice;
   if (rate !== null) options.rate = rate;

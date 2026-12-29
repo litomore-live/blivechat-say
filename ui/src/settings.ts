@@ -39,6 +39,8 @@ type Speech = {
 };
 
 type Config = {
+  enabledProviders: string[];
+  customProviderVoices: string[];
   default: Speech;
   fishAudioVoices: Record<string, string>;
   users: Record<string, Viewer>;
@@ -57,7 +59,11 @@ type Config = {
   maxLength: number;
 };
 
-export type Snapshot = {config: Config; path: string; revision: string; audioRevision: string; platform: 'darwin' | 'win32'};
+export type Provider = {
+  id: string; name: string; model: string; docs: string; env: string[]; missing: string[]; voices: Voice[];
+};
+
+export type Snapshot = {providers: Provider[]; config: Config; path: string; revision: string; audioRevision: string; platform: 'darwin' | 'win32'};
 export type ViewerVoiceState = Record<string, {voice: string | null; usedToday: number; limit: number}>;
 export type Voice = {
   name: string;
@@ -138,7 +144,7 @@ export function previewSettings(draft: Draft, fishModelId?: string) {
   const audio = audioSettings(draft);
   return {
     default: {...speech, voice, playbackGains: audio.playbackGains, replacements: toReplacements(replacements)},
-    maxLength, fishAudioVoices: audio.fishAudioVoices,
+    enabledProviders: draft.enabledProviders, customProviderVoices: draft.customProviderVoices, maxLength, fishAudioVoices: audio.fishAudioVoices,
     fishAudioEnabled: draft.fishAudioEnabled,
     fishAudioTimeoutSeconds: required(draft.fishAudioTimeoutSeconds, 'the Fish Audio synthesis timeout', 'Fish Audio 合成超时'),
   };

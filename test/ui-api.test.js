@@ -15,6 +15,7 @@ import {localDate, openVoiceState, voiceDatabasePath} from '../src/voice-state.j
 import {createVoiceCatalog} from '../src/voice-selection.js';
 import {loadConfig, speechOptions} from '../src/config.js';
 import {watchConfig} from '../src/watch-config.js';
+import {providerVoices} from '../src/providers.js';
 import {listVoices} from '../src/voice-service.js';
 import {fishVoice} from '../src/fish-audio.js';
 import {settingsUpdate, toConfig, toDraft} from '../ui/src/settings.ts';
@@ -480,4 +481,44 @@ test('recognizes only avatar CDN paths and gets a manually bound profile through
   }, '12450');
   assert.deepEqual(urls, ['http://127.0.0.1:12450/api/avatar_url?uid=12345', 'https://i1.hdslb.com/bfs/face/face.png']);
   assert.equal(result.image.toString(), 'photo');
+});
+
+test('service setup saves custom voices without secrets and respects disabled providers even from stale tabs', async t => {
+  const {api, path} = await setup(t, {}, {
+    list: listVoices,
+    configured: async config => providerVoices('azure', config.customProviderVoices),
+  });
+  const key = 'AZURE_SPEECH_KEY';
+  const original = process.env[key];
+  t.after(() => {
+    if (original === undefined) delete process.env[key];
+    else process.env[key] = original;
+  });
+  process.env[key] = 'private-test-key';
+  const {data: state} = await api('settings');
+  const azure = state.providers.find(provider => provider.id === 'azure');
+  assert(!azure.missing.includes(key));
+  assert(!JSON.stringify(state).includes('private-test-key'));
+  assert.deepEqual((await api('voices?source=azure')).data, azure.voices);
+  delete process.env[key];
+  const draft = toDraft(state.config);
+  const voice = 'azure:zh-CN-XiaoyiNeural';
+  draft.customProviderVoices = [voice];
+  draft.enabledProviders = ['azure'];
+  draft.default.voice = voice;
+  draft.voiceChanges = {Alice: {voice, previous: null}};
+  const saved = await api('settings', 'PUT', settingsUpdate(draft, state, false));
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.viewerState.Alice.voice, voice);
+  const raw = await readFile(path, 'utf8');
+  assert(!raw.includes(key));
+  assert.deepEqual(JSON.parse(raw).customProviderVoices, [voice]);
+  const preview = {settings: toConfig(draft), text: 'test'};
+  assert.match((await api('preview', 'POST', preview)).data.error, /AZURE_SPEECH_KEY/u);
+  const off = toDraft(saved.data.config);
+  off.enabledProviders = [];
+  const disabled = await api('settings', 'PUT', settingsUpdate(off, saved.data, false));
+  assert.equal(disabled.status, 200);
+  assert.equal(disabled.data.config.default.voice, voice);
+  assert.match((await api('preview', 'POST', preview)).data.error, /Enable and save/u);
 });

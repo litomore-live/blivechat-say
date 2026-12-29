@@ -74,15 +74,44 @@ $player = [System.Media.SoundPlayer]::new($env:BLIVECHAT_SAY_AUDIO_FILE)
 try { $player.PlaySync() } finally { $player.Dispose() }
 `;
 
-export function playOnlineAudio(audio, {source, audioDevice, gain, signal, platform = process.platform, playAudio = playMacAudio}) {
+// Cloud adapters all return MP3. Use Windows' built-in media player without
+// requiring the optional Edge Python environment or modifying system volume.
+const windowsCloudPlayer = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationCore
+$player = [System.Windows.Media.MediaPlayer]::new()
+$frame = [System.Windows.Threading.DispatcherFrame]::new()
+$timer = [System.Windows.Threading.DispatcherTimer]::new()
+$timer.Interval = [TimeSpan]::FromSeconds(15)
+$timer.add_Tick({ $frame.Continue = $false })
+$player.add_MediaOpened({
+  $timer.Stop()
+  if ($player.NaturalDuration.HasTimeSpan) {
+    $timer.Interval = $player.NaturalDuration.TimeSpan.Add([TimeSpan]::FromSeconds(10))
+  } else { $timer.Interval = [TimeSpan]::FromMinutes(5) }
+  $timer.Start()
+})
+$player.add_MediaFailed({ $frame.Continue = $false })
+$player.add_MediaEnded({ $script:finished = $true; $frame.Continue = $false })
+try {
+  $player.Volume = [int]$env:BLIVECHAT_SAY_VOLUME / 100.0
+  $player.Open([Uri]::new($env:BLIVECHAT_SAY_AUDIO_FILE))
+  $timer.Start()
+  $player.Play()
+  [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+  if (!$script:finished) { throw 'MP3 playback failed' }
+} finally { $timer.Stop(); $player.Close() }
+`;
+
+export function playOnlineAudio(audio, {source, audioDevice, gain, volume = 100, signal, platform = process.platform, playAudio = playMacAudio}) {
   const wav = platform === 'win32' && source === 'fish';
   return withAudioFile(wav ? 'wav' : 'mp3', async file => {
     await writeFile(file, audio, {signal});
     signal.throwIfAborted();
     if (platform === 'darwin') return playAudio(file, {audioDevice, gain, signal});
-    if (wav) {
-      return runPlayer('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', windowsPlayer], {
-        signal, env: {...process.env, BLIVECHAT_SAY_AUDIO_FILE: file},
+    if (source !== 'edge') {
+      return runPlayer('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', wav ? windowsPlayer : windowsCloudPlayer], {
+        signal, env: {...process.env, BLIVECHAT_SAY_AUDIO_FILE: file, BLIVECHAT_SAY_VOLUME: String(volume)},
       });
     }
     // Use the same Python environment and Windows MP3 player as the voices backend.

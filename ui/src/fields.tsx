@@ -1,9 +1,11 @@
 import {useId, type ReactNode} from 'react';
 import {ChevronDown, Cloud, Plus, X} from 'lucide-react';
 import {useMessages} from './i18n';
-import {replacement, type Replacement, type Voice} from './settings';
+import {replacement, type Replacement, type Provider, type Voice} from './settings';
 
 export type VoiceOptions = {
+  providers: Provider[];
+  enabledProviders: string[];
   native: Voice[];
   edge: Voice[] | null;
   fish: Voice[];
@@ -39,6 +41,8 @@ const voiceLabel = (voice: Voice) => [voice.displayName, locale(voice)?.replaceA
 export function displayVoice(value: string, voices: VoiceOptions, systemVoice: string) {
   if (!value) return systemVoice;
   const fish = value.startsWith('fish:');
+  const provider = voices.providers.find(item => item.voices.some(voice => voice.name === value));
+  if (provider) return provider.voices.find(voice => voice.name === value)!.displayName;
   const available = value.startsWith('edge:') ? voices.edge ?? [] : fish ? voices.fish : voices.native;
   const key = fish ? value.toLowerCase() : value;
   const match = available.find(voice => voice.identifier === key) ?? available.find(voice => voice.name === key)
@@ -62,7 +66,9 @@ export function VoicePicker({label, empty, value, onChange, voices}: {
   const native = options(voices.native);
   const edge = options(voices.edge ?? []);
   const fish = options(voices.fish);
-  const all = [...native, ...edge, ...fish];
+  const providers = voices.providers.filter(item => item.voices.length && (voices.enabledProviders.includes(item.id) || value.startsWith(item.id + ':')));
+  const current = providers.find(item => value.startsWith(item.id + ':'));
+  const all = [...native, ...edge, ...fish, ...providers.flatMap(item => item.voices)];
   const fishValue = value.startsWith('fish:') ? value.toLowerCase() : undefined;
   const customFish = fishValue !== undefined && fishValue !== 'fish:default' && !fish.some(voice => voiceKey(voice) === fishValue);
   const selectedValue = customFish ? 'fish:' : fishValue ?? value;
@@ -79,10 +85,15 @@ export function VoicePicker({label, empty, value, onChange, voices}: {
             {fish.map(voice => <option key={voiceKey(voice)} value={voiceKey(voice)}>{voiceLabel(voice)}</option>)}
             <option value="fish:">{t.customVoice}</option>
           </optgroup>}
+          {providers.map(item => <optgroup key={item.id} label={item.name}>
+            {item.voices.map(voice => <option key={voice.name} value={voice.name}>{voice.displayName}</option>)}
+          </optgroup>)}
         </select>
         <ChevronDown size={16} aria-hidden="true" />
       </span>
     </Field>
+    {current && <p className="hint">{!voices.enabledProviders.includes(current.id) ? t.serviceOff
+      : current.missing.length ? t.credentialsMissing : t.cloudPreview}</p>}
     {customFish && <Field label={t.fishId} hint={t.fishIdHint}>
       <input spellCheck={false} value={value.slice(5)} onChange={event => onChange('fish:' + event.target.value.trim())} />
     </Field>}

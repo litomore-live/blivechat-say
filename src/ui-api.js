@@ -4,6 +4,7 @@ import {readFile, realpath, rm, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {configFileSettings, userSettings, validateConfig, validateVoices} from './config.js';
+import {cloudSources, providerInfo} from './providers.js';
 import {isFishModelId, lookupFishModel, speakFishAudio} from './fish-audio.js';
 import {previewSpeech} from './speech.js';
 import {createVoiceCatalog} from './voice-selection.js';
@@ -136,7 +137,7 @@ export function createUiApi(path, {platform = process.platform, list, configured
   function snapshot(config, revision) {
     return withState(state => {
       const audio = state.audioSettings(config);
-      return {config: state.withAudioSettings(config, audio), revision, audioRevision: audio.revision, platform, path};
+      return {config: state.withAudioSettings(config, audio), providers: providerInfo(), revision, audioRevision: audio.revision, platform, path};
     });
   }
 
@@ -185,7 +186,7 @@ export function createUiApi(path, {platform = process.platform, list, configured
         }
         case 'GET /api/voices': {
           const source = url.searchParams.get('source') ?? 'native';
-          if (!['native', 'edge', 'fish'].includes(source)) throw new HttpError(400, 'Unknown voice source.', '未知音色来源');
+          if (!['native', 'edge', 'fish', ...cloudSources].includes(source)) throw new HttpError(400, 'Unknown voice source.', '未知音色来源');
           return json(response, 200, await list(source));
         }
         case 'GET /api/viewer-state': {
@@ -259,7 +260,9 @@ export function createUiApi(path, {platform = process.platform, list, configured
             validateVoices(config, catalog);
             // A stale browser tab must respect the switch saved in another tab.
             const {signal} = fishRequests;
-            config.fishAudioEnabled &&= await fishEnabled();
+            const saved = validate(JSON.parse(await readFile(path, 'utf8')));
+            config.fishAudioEnabled &&= saved.fishAudioEnabled;
+            config.enabledProviders = config.enabledProviders.filter(id => saved.enabledProviders.includes(id));
             const sayFish = (text, options) => speakFishAudio(text, options, signal);
             await previewSpeech(text, {config, catalog, say: play, sayFish, author, platform, useExactVoice: true});
           } finally {

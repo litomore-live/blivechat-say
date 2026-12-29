@@ -2,7 +2,7 @@
 
 ![Alice sends “Hello!” in Bilibili Live. The plugin queues the message and selects a voice. A macOS or Windows system voice, Microsoft Edge TTS, or Fish Audio S3 Pro Free synthesizes “Alice says, Hello!” The host plays the audio.](docs/cover.svg)
 
-`blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Speech synthesis supports installed system voices, Microsoft Edge and Fish Audio S3 Pro Free. If the backend runs on a remote server or in a container, audio output belongs to that host.
+`blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Choose installed system voices, Edge TTS, Fish Audio S3 Pro Free or one of the [cloud speech services](#choose-a-speech-service). If the backend runs on a remote server or in a container, audio output belongs to that host.
 
 ## How a message becomes speech
 
@@ -40,11 +40,33 @@ The plugin and standalone settings UI use `HTTPS_PROXY` or `HTTP_PROXY` for outg
 
 If neither proxy is set, macOS uses the static HTTP and HTTPS proxies in System Settings. A rule-based proxy such as Surge can still choose a direct connection. To disable automatic proxy selection for the plugin, set `NODE_USE_ENV_PROXY=0`. Restart the plugin or standalone UI after changing proxy settings.
 
+### Choose a speech service
+
+Open [Services](http://127.0.0.1:3210/#services) in the local console. System voices work offline. Edge TTS needs the optional Edge helper and an internet connection. Neither requires an API key.
+
+For cloud services, set the environment variables listed below in the process that starts blivechat and any separate console, then restart those processes. The console checks whether the variables are present. It never sends their values to the browser. Enter only public voice IDs in the voice fields.
+
+| Service | Environment variables | Example voice |
+| --- | --- | --- |
+| [Fish Audio](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits) | `FISH_AUDIO_S3_PRO_FREE_API_KEY` | `fish:default` |
+| [Google Cloud TTS](https://docs.cloud.google.com/text-to-speech/docs/reference/rest/v1/text/synthesize) | `GOOGLE_TTS_API_KEY` | `google:cmn-CN-Standard-A` |
+| [Azure Speech](https://learn.microsoft.com/azure/ai-services/speech-service/rest-text-to-speech) | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` (e.g. `eastasia`) | `azure:zh-CN-XiaoxiaoNeural` |
+| [ElevenLabs Flash v2.5](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) | `ELEVENLABS_API_KEY` | `elevenlabs:6WwXjDDEMyNmFG95zycZ` |
+| [iFLYTEK online TTS](https://www.xfyun.cn/doc/tts/online_tts/API.html) | `XFYUN_APP_ID`, `XFYUN_API_PASSWORD` (APIPassword) | `xfyun:xiaoyan` |
+| [Volcengine Seed TTS 2.0](https://docs.volcengine.com/docs/doubao-voice/http-chunked-sse-unidirectional-streaming-v3?lang=zh) | `VOLC_TTS_API_KEY` (new console) | `volc:zh_female_vv_uranus_bigtts` |
+| [Tencent Cloud TextToVoice](https://cloud.tencent.com/document/product/1073/37995) | `TENCENTCLOUD_SECRET_ID`, `TENCENTCLOUD_SECRET_KEY` | `tencent:101001` |
+| [Alibaba Cloud NLS](https://help.aliyun.com/zh/isi/user-guide/restful-api-3) | `ALIYUN_NLS_APP_KEY`, `ALIYUN_NLS_TOKEN` (Shanghai, renew when expired) | `aliyun:xiaoyun` |
+| [MiniMax China](https://platform.minimax.cn/docs/api-reference/speech-t2a-http) | `MINIMAX_API_KEY` | `minimax:male-qn-qingse` |
+
+The eight services below Fish Audio in the table start disabled. Choose a service, enable it and save. Pick a preset or enter a custom voice ID without the provider prefix. Preview it, set it as the default or assign it under **Viewers**, then save your changes. Only the console can assign these eight services. The chat command `/voice` cannot select them. They use the provider's default speaking rate and a 30-second synthesis timeout.
+
+Turning a service off preserves assignments and routes speech to the global voice or the system default. Missing credentials trigger local system speech for live announcements. Invalid credentials, expired tokens and provider errors appear in the activity log. The preview estimate counts the sample before readings and length limits. It does not check your balance or enforce a free tier. Online speech sends the announcement to the selected provider and can incur charges, including previews. Check trial eligibility, billing and broadcast rights before going live.
+
 ### Use Fish Audio S3 Pro Free
 
 Set `FISH_AUDIO_S3_PRO_FREE_API_KEY` in the environment of the process that starts blivechat or the local settings UI. Run `npm run voices -- --fish` to see the built-in Fish Audio voice. Set `default.voice` or a viewer's `voice` to `fish:default`, or use `fish:<model-id>` with the Model ID copied from a Fish Audio voice. You can choose either option in the settings UI. After saving, run `npm start -- --test "你好，欢迎来到直播间！"` to hear the configured default. [Fish Audio Quick Start](https://docs.fish.audio/developer-guide/getting-started/quickstart)
 
-Under **Voices** → **Fish Audio voice library**, turn off **Enable Fish Audio** to route Fish Audio announcements and viewer previews to the global default voice. If the default also uses Fish Audio, the system default takes over. The switch saves immediately and leaves other edits unsaved. Announcements already playing finish normally. Queued Fish Audio messages switch to the fallback voice, including those still being synthesized. Turn Fish Audio back on to resume using the saved assignments.
+Under **Services** → **Fish Audio**, turn off **Enable Fish Audio** to route Fish Audio announcements and viewer previews to the global default voice. If the default also uses Fish Audio, the system default takes over. The switch saves immediately and leaves other edits unsaved. Announcements already playing finish normally. Queued Fish Audio messages switch to the fallback voice, including those still being synthesized. Turn Fish Audio back on to resume using the saved assignments.
 
 Edit **Preview text** and choose **Preview** beside any voice to compare them using the same words. You can also paste a Model ID and choose **Preview by ID** before adding it. Previews leave the default voice and viewer assignments unchanged. While Fish Audio is off, library previews, online name lookups and Fish Audio selections via `/voice` are disabled.
 
@@ -181,7 +203,7 @@ You can set only the fields you want to override. The plugin fills in the rest f
 
 | Field | Default | Behavior |
 | --- | --- | --- |
-| `default.voice` | `""` | System, Edge or Fish Audio voice identifier, or an installed voice name. An empty string uses the system default. |
+| `default.voice` | `""` | System, Edge or cloud voice identifier, or an installed voice name. An empty string uses the system default. |
 | `default.rate` | `null` | System speaking rate. On macOS, specify a positive integer in words per minute. On Windows, use an integer from −10 to 10. |
 | `default.audioDevice` | `""` | macOS output device ID or name. An empty string uses the default device. List devices with `say --audio-device '?'`. |
 | `default.volume` | `null` | Windows volume from 0 to 100. On macOS, adjust the system volume. |
@@ -194,6 +216,8 @@ You can set only the fields you want to override. The plugin fills in the rest f
 | `ignoredEnterUsers` | `[]` | Skip room-entry announcements for these exact display names. |
 | `maxQueueSize` | `5` | Maximum number of waiting announcements, including those being synthesized and excluding the one playing. When full, the queue drops the oldest waiting item. |
 | `maxAgeSeconds` | `30` | Skip announcements that have waited longer than this many seconds. |
+| `enabledProviders` | `[]` | Enable any of `google`, `azure`, `elevenlabs`, `xfyun`, `volc`, `tencent`, `aliyun` and `minimax`. |
+| `customProviderVoices` | `[]` | Extra voice IDs with their provider prefixes, such as `azure:zh-CN-XiaoyiNeural`. |
 | `fishAudioEnabled` | `true` | Turn off Fish Audio without deleting saved voices or changing viewer assignments. |
 | `fishAudioTimeoutSeconds` | `60` | Maximum time in whole seconds for each Fish Audio synthesis request. Must be positive. Voice name lookups keep their separate 8-second timeout. |
 | `maxLength` | `120` | Truncate each announcement to this many characters and append an ellipsis if it was longer. |
@@ -266,7 +290,7 @@ Legacy `templates` entries still work as event switches. An empty string disable
 
 ### Filtering and playback
 
-The plugin skips image emotes, chat generated by gifts, messages mirrored from other rooms and messages generated by plugins. It plays one announcement at a time. Fish Audio and Edge TTS can each prepare up to two announcements in the background. When the speaker is free, the oldest ready announcement plays next. For example, while Fish Audio is still generating speech, a system voice or a completed Edge TTS request can play first. When the Fish Audio result arrives, it waits for the current announcement to finish.
+The plugin skips image emotes, chat generated by gifts, messages mirrored from other rooms and messages generated by plugins. It plays one announcement at a time. Each online service can prepare up to two announcements in the background. When the speaker is free, the oldest ready announcement plays next. For example, while Fish Audio is still generating speech, a system voice or a completed Edge TTS request can play first. When the Fish Audio result arrives, it waits for the current announcement to finish.
 
 The queue checks `maxAgeSeconds` from the time the message arrived, including synthesis time. If an announcement expires or the queue drops it, its audio will never play. By default, when the same viewer’s messages play consecutively in the same room, only the first includes the viewer’s name. A change of speaker, room or intervening announcement causes the name to be read again.
 

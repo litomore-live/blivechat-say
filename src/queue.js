@@ -1,3 +1,4 @@
+import {cloudSources} from './providers.js';
 import {LocalizedError} from './localized-error.js';
 
 function sameChatSpeaker(current, previous) {
@@ -31,14 +32,14 @@ export class SpeechQueue {
     this.drain();
   }
 
-  updateLimits({maxQueueSize, maxAgeSeconds, fishAudioEnabled}) {
+  updateLimits({maxQueueSize, maxAgeSeconds, fishAudioEnabled, enabledProviders}) {
     Object.assign(this, {maxQueueSize, maxAgeSeconds});
-    if (fishAudioEnabled === false) {
-      for (const item of this.pending) {
-        if (!item.sources?.includes('fish')) continue;
-        item.ready = undefined;
-        item.controller?.abort();
-      }
+    const disabled = new Set(enabledProviders ? cloudSources.filter(id => !enabledProviders.includes(id)) : []);
+    if (fishAudioEnabled === false) disabled.add('fish');
+    for (const item of this.pending) {
+      if (!item.sources?.some(id => disabled.has(id))) continue;
+      item.ready = undefined;
+      item.controller?.abort();
     }
     this.drain();
   }
