@@ -471,7 +471,9 @@ test('skips stale speech waiting behind a long utterance', async () => {
   let now = 0;
   let release;
   const spoken = [];
+  const failures = [];
   const queue = new SpeechQueue({maxQueueSize: 5, maxAgeSeconds: 1, now: () => now, cancel: async () => {},
+    onError: (error, item) => failures.push([error.english, item.text]),
     speak: async ({text}) => { spoken.push(text); await new Promise(resolve => { release = resolve; }); },
   });
   queue.enqueue({text: 'first'});
@@ -480,6 +482,7 @@ test('skips stale speech waiting behind a long utterance', async () => {
   release();
   await nextTurn();
   assert.deepEqual(spoken, ['first']);
+  assert.deepEqual(failures, [['Queue wait exceeded 1 s.', 'expired']]);
   await queue.stop();
 });
 

@@ -1,3 +1,5 @@
+import {LocalizedError} from './localized-error.js';
+
 function sameChatSpeaker(current, previous) {
   return Boolean(current.chat && previous?.chat && (current.chat.uid || current.author)
     && current.chat.uid === previous.chat.uid && current.author === previous.author && current.chat.roomId === previous.chat.roomId);
@@ -56,6 +58,8 @@ export class SpeechQueue {
       const {announcement, allowRepeat, createdAt} = item;
       if (this.now() - createdAt > this.maxAgeSeconds * 1000) {
         this.remove(item);
+        this.onError(new LocalizedError(`Queue wait exceeded ${this.maxAgeSeconds} s.`,
+          `播报队列等待超时（${this.maxAgeSeconds} 秒）`), announcement);
         continue;
       }
       const previous = this.playing ?? this.lastSpoken;
@@ -79,7 +83,7 @@ export class SpeechQueue {
         }
       } catch (error) {
         this.remove(item);
-        this.onError(error);
+        this.onError(error, announcement);
       }
     }
   }
@@ -101,7 +105,7 @@ export class SpeechQueue {
     } catch (error) {
       if (!controller.signal.aborted) {
         this.remove(item);
-        this.onError(error);
+        this.onError(error, item.announcement);
       }
     } finally {
       this.preparing.delete(task);
@@ -116,7 +120,7 @@ export class SpeechQueue {
       await Promise.try(plan.play, plan.prepare ? ready.audio : undefined);
       this.lastSpoken = announcement;
     } catch (error) {
-      if (!this.stopped) this.onError(error);
+      if (!this.stopped) this.onError(error, announcement);
     } finally {
       this.playing = null;
       this.drain();

@@ -8,7 +8,8 @@ import {errorText, request, type EventKey} from './settings';
 type LogType = EventKey | 'system';
 type Entry = {id: number; time: number; room: number | null; author: string} & (
   {type: EventKey; content: string} |
-  {type: 'system'; content: 'connected' | 'disconnected' | 'reconnecting' | 'speechFailed'}
+  {type: 'system'; content: 'connected' | 'disconnected' | 'reconnecting' | 'speechFailed';
+    details?: {reason: string; reasonEn?: string; message: string}}
 );
 type Result = {entries: Entry[]; more: boolean};
 const types: LogType[] = ['text', 'superChat', 'paidGift', 'freeGift', 'member', 'enter', 'follow', 'like', 'share', 'system'];
@@ -138,12 +139,16 @@ export function HistoryPanel() {
       {result?.entries.map(entry => {
         const date = new Date(entry.time);
         const content = entry.type === 'system' ? t[entry.content] : entry.content || t.logActions[entry.type as keyof typeof t.logActions];
+        const details = entry.type === 'system' ? entry.details : undefined;
         return <div key={entry.id} className="log-row">
           <time dateTime={date.toISOString()}>{localMinute(date).slice(0, 10)} <b>{date.toTimeString().slice(0, 8)}</b></time>
           <span className="log-tag" data-type={entry.type}>{t[entry.type]}</span>
           <span className="log-name">{entry.author
             ? <><bdi>{entry.author}</bdi><CopyName name={entry.author} /></> : '—'}</span>
-          <bdi className="log-content">{content}</bdi>
+          <div className="log-content">{details ? <>
+            <strong>{content} · {locale === 'en' && details.reasonEn || details.reason}</strong>
+            <br /><bdi>{details.message}</bdi>
+          </> : <bdi>{content}</bdi>}</div>
           <span className="log-room">{entry.room ? '#' + entry.room : '—'}</span>
         </div>;
       })}

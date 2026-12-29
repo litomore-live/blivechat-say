@@ -3,6 +3,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import test from 'node:test';
 import {setImmediate as nextTurn} from 'node:timers/promises';
 import {validateConfig} from '../src/config.js';
+import {Command, formatMessage} from '../src/messages.js';
 import {SpeechQueue} from '../src/queue.js';
 import {planAnnouncement, previewSpeech} from '../src/speech.js';
 
@@ -36,6 +37,34 @@ test('Fish previews and queued announcements use the configured synthesis deadli
   requests[1].resolve(new Response(new Uint8Array([0, 0])));
   await pending;
   assert.deepEqual(timer.mock.calls.map(call => call.arguments[0]), [75_000, 75_000]);
+});
+
+test('reports the first timeout once per announcement with its original chat and viewer', async t => {
+  const requests = mockFish(t);
+  const config = validateConfig({maxAgeSeconds: 60, fishAudioTimeoutSeconds: 60,
+    default: {voice: 'fish:default', replacements: {GG: '加油'}}, users: {Alice: {chatBodyOnly: true}}});
+  let now = 0;
+  const failures = [];
+  const queue = new SpeechQueue({...config, now: () => now,
+    plan: item => planAnnouncement(item, {config}),
+    onError: (error, {author, roomId, originalContent}) => failures.push([error.message, author, roomId, originalContent]),
+  });
+  for (const content of ['GG 1', 'GG 2']) {
+    queue.enqueue(formatMessage({cmd: Command.TEXT, extra: {roomId: 42},
+      data: ['', 1, 'Alice', 0, content, 0, false, 1, false, true, 0, 'id', '', 0]}, config));
+  }
+  assert.deepEqual(requests.map(request => request.text), ['加油 1', '加油 2']);
+  now = 60_001;
+  requests[0].reject(new DOMException('timeout', 'TimeoutError'));
+  await nextTurn();
+  assert.equal(requests[1].signal.aborted, true);
+  requests[1].reject(requests[1].signal.reason);
+  await nextTurn();
+  assert.deepEqual(failures, [
+    ['Fish Audio 合成超时（60 秒）', 'Alice', 42, 'GG 1'],
+    ['播报队列等待超时（60 秒）', 'Alice', 42, 'GG 2'],
+  ]);
+  await queue.stop();
 });
 
 test('turning Fish off replaces ready and in-flight Fish audio without interrupting the current speaker', async t => {
@@ -181,7 +210,8 @@ test('limits concurrent requests per provider and recovers from failures, evicti
   requests[4].resolve(new Response('late'));
   await stopped;
   assert.deepEqual(played, []);
-  assert.equal(errors.length, 1);
+  assert.equal(errors.length, 2);
+  assert.match(errors[1], /队列等待超时（1 秒）/u);
   assert.equal(queue.pending.length, 0);
 });
 

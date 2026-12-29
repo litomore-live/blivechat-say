@@ -86,6 +86,8 @@ Use `npm run ui:dev` for Vite hot updates and `npm run ui:build` to type-check a
 
 Open [Activity log](http://127.0.0.1:3210/#history) to review messages, gifts, other room events and plugin connection or playback failures. Select **Chat only** for regular text messages. Combine an event type with a nickname or message search and a local time range. The end time includes the entire selected minute. The newest page refreshes every three seconds while you are at the top and no end time is set. Each page holds up to 50 entries.
 
+Select **System** to see why a live announcement failed. Fish Audio synthesis timeouts and queue wait timeouts show which limit was reached, in seconds. Search by viewer, original message or error reason. For events without a message, the log shows the announcement text. Older failure entries have no details.
+
 Recording starts when the updated plugin connects to blivechat. The plugin saves original messages for rooms selected by `roomIds`, including repeated messages, voice commands and messages muted by speech settings. It excludes mirrored and plugin-generated messages. Opening the standalone console lets you read existing history while the plugin is offline. Earlier messages that were never recorded cannot be recovered.
 
 History stays on this computer in a separate SQLite file beside the active configuration, for example `config.history.sqlite3` for `config.json`. It persists across restarts with no automatic expiry. Keep the file private. To remove the history, close the plugin and standalone console, then delete only the history database and its associated `-wal` and `-shm` files if present.

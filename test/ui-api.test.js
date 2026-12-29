@@ -8,6 +8,7 @@ import {test} from 'node:test';
 import {setTimeout} from 'node:timers/promises';
 import {accountAvatar, avatarUrl} from '../src/profiles.js';
 import {openHistory} from '../src/history.js';
+import {LocalizedError} from '../src/localized-error.js';
 import {Command} from '../src/messages.js';
 import {createUiApi} from '../src/ui-api.js';
 import {localDate, openVoiceState, voiceDatabasePath} from '../src/voice-state.js';
@@ -359,6 +360,32 @@ test('keeps original messages across restarts and combines history filters indep
   assert.deepEqual((await api('history?from=100001&type=text')).data.entries, []);
   for (const invalid of ['from=abc', 'until=-3', 'from=2&until=1', 'type=unknown', 'beforeTime=1', 'beforeId=0&beforeTime=1']) {
     assert.equal((await api('history?' + invalid)).status, 400);
+  }
+});
+
+test('system history keeps searchable failure details alongside legacy entries', async t => {
+  const {path, api} = await setup(t, {});
+  const history = openHistory(path);
+  history.system('speechFailed');
+  const message = '原文 "GG"';
+  const reason = 'Fish Audio 合成超时（60 秒）';
+  const reasonEn = 'Fish Audio synthesis timed out after 60 s.';
+  history.speechFailed(new LocalizedError(reasonEn, reason, {cause: new Error('private')}),
+    {author: 'Alice', roomId: 42, originalContent: message, text: 'Alice说，读音'});
+  history.speechFailed(new Error('device unavailable'), {author: 'Bob', text: 'Bob entered'});
+  history.close();
+
+  const {entries} = (await api('history?type=system')).data;
+  assert.equal(entries.length, 3);
+  assert.deepEqual(entries[0].details, {reason: 'device unavailable', message: 'Bob entered'});
+  assert.equal(entries[1].content, 'speechFailed');
+  assert.equal(entries[1].author, 'Alice');
+  assert.equal(entries[1].room, 42);
+  assert.deepEqual(entries[1].details, {message, reason, reasonEn});
+  assert.equal(entries[2].content, 'speechFailed');
+  assert.equal(entries[2].details, undefined);
+  for (const query of ['alice', message, '合成超时', 'Timed out']) {
+    assert.deepEqual((await api('history?type=system&q=' + encodeURIComponent(query))).data.entries, [entries[1]]);
   }
 });
 

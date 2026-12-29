@@ -72,9 +72,9 @@ async function main() {
         config: settings.config, catalog: settings.catalog, say, saySegments, isStopped: () => sessionQueue.stopped,
       }),
       cancel: stopSpeech,
-      onError: error => {
+      onError: (error, announcement) => {
         console.error(`播报失败：${error.message}`);
-        history?.system('speechFailed');
+        history?.speechFailed(error, announcement);
       },
     });
     queue = sessionQueue;

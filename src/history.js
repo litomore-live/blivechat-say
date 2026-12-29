@@ -47,6 +47,11 @@ export function openHistory(path, warn = console.warn) {
 
   return {
     system(code) { write(Date.now(), 'system', null, '', code); },
+    speechFailed(error, {author, roomId, originalContent, text}) {
+      const details = {code: 'speechFailed', reason: error.message, reasonEn: error.english, message: originalContent ?? text};
+      write(Date.now(), 'system', Number.isSafeInteger(roomId) ? roomId : null,
+        typeof author === 'string' ? author : '', JSON.stringify(details));
+    },
     message(message, config) {
       if (message?.cmd === Command.PROFILE) {
         const {data, extra} = message;
@@ -97,12 +102,25 @@ export function readHistory(path, {type, from, until, query, before}) {
       args.push(before.time, before.id);
     }
     if (query) {
-      filters.push('(instr(lower(author), lower(?)) OR instr(lower(content), lower(?)))');
-      args.push(query, query);
+      // Search the actual message and diagnostics, including quotes and line breaks escaped in JSON.
+      filters.push(`(instr(lower(author), lower(?)) OR CASE
+        WHEN type = 'system' AND json_valid(content) THEN
+          EXISTS (SELECT 1 FROM json_each(history.content) WHERE instr(lower(value), lower(?)))
+        ELSE instr(lower(content), lower(?)) END)`);
+      args.push(query, query, query);
     }
     const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
     const entries = db.prepare(`SELECT * FROM history ${where} ORDER BY time DESC, id DESC LIMIT ?`).all(...args, pageSize + 1);
-    return {entries: entries.slice(0, pageSize), more: entries.length > pageSize};
+    const page = entries.slice(0, pageSize);
+    for (const entry of page) {
+      // Older system entries only store the event code.
+      if (entry.type === 'system' && entry.content.startsWith('{')) {
+        const {code, ...details} = JSON.parse(entry.content);
+        entry.content = code;
+        entry.details = details;
+      }
+    }
+    return {entries: page, more: entries.length > pageSize};
   } finally {
     db.close();
   }

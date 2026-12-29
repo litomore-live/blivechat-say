@@ -133,7 +133,11 @@ export function formatMessage(message, config) {
   const chat = event === 'text'
     ? {uid: data[16] || '', roomId: message.extra?.roomId, body, language: contentLanguage ?? language}
     : undefined;
-  if (chat && viewer?.chatBodyOnly) return {text: body, author, language: chat.language, contentLanguage, chat};
+  const announcement = {author, language};
+  if (message.extra?.roomId !== undefined) announcement.roomId = message.extra.roomId;
+  if (incoming.content !== undefined) announcement.originalContent = incoming.content;
+  if (chat) announcement.chat = chat;
+  if (chat && viewer?.chatBodyOnly) return {...announcement, text: body, language: chat.language, contentLanguage};
 
   const phrases = announcements[language] ?? announcements.zh;
   const template = message.cmd === Command.GIFT ? phrases.gift : phrases[event];
@@ -141,8 +145,7 @@ export function formatMessage(message, config) {
     guard: phrases.ranks[data.privilegeType] ?? phrases.ranks[0]};
   const render = phrase => cleanText(phrase.replace(/\{(\w+)\}/gu, (_, key) => String(values[key] ?? '')), config.maxLength);
   const text = render(event === 'superChat' && !body ? template.replace(/，?\{content\}$/u, '') : template);
-  const announcement = {text, author, language};
-  if (chat) announcement.chat = chat;
+  announcement.text = text;
   if (englishEntry) announcement.autoSelectVoice = true;
   if (contentLanguage && !hasLocalizedAnnouncement(contentLanguage)) {
     // Chat and Super Chat end with {content}. Keep the whole introduction together.
