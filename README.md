@@ -4,6 +4,8 @@
 
 `blivechat-say` reads Bilibili Live chat aloud on the computer running the [blivechat](https://github.com/xfgryujk/blivechat) backend. Choose installed system voices, Edge TTS, Fish Audio S3 Pro Free or one of the [cloud speech services](#choose-a-speech-service). If the backend runs on a remote server or in a container, audio output belongs to that host.
 
+**[Try Demo](https://litomore-live.github.io/blivechat-say/)** · Explore the console in your browser with sample data. No installation or API keys required.
+
 ## How a message becomes speech
 
 1. A viewer sends a message in a Bilibili Live room. With server forwarding enabled, blivechat delivers the chat event to the plugin over a local WebSocket.
@@ -11,11 +13,11 @@
 3. A bounded queue prepares online speech in the background and plays the oldest ready announcement. It skips expired messages and consecutive duplicate chat messages from the same viewer.
 4. The plugin selects a voice using the current settings and detected language. For system voices, LitoMove Live Voices uses `say` or Swift with `AVSpeechSynthesizer` on macOS, and PowerShell with `SpeechSynthesizer` on Windows. The plugin sends text for online synthesis to the selected provider and plays the audio on the blivechat host. [LitoMove Live Voices](https://github.com/litomore-live/voices) · [native-say](https://github.com/LitoMore/native-say)
 
-## Try the static console demo
+## Static console demo
 
-Explore all six console pages with sample viewers, voices and activity. Change a viewer's voice, try a custom reading in **Voices**, or filter **Activity log** by **System**. The demo shows the text that would be read aloud. It runs entirely in the browser, with no plugin, speech library or API credentials required. Saves last until you refresh the page.
+Change a viewer's voice, try a custom reading in **Voices**, or filter **Activity log** by **System**. The demo shows the text that would be read aloud. Refreshing the page resets your changes.
 
-From the repository root with Node.js 24 or newer, run the following commands.
+To preview the demo locally, run the following commands from the repository root with Node.js 24 or newer.
 
 ```sh
 npm ci --ignore-scripts
@@ -25,7 +27,7 @@ npm run demo:preview
 
 Open the local URL printed by Vite. The demo uses relative asset URLs and hash links such as `#services`. Serve the contents of `ui/demo-dist/` over HTTP at the site root or a project subpath. The plugin uses a separate build in `ui/dist/`.
 
-To publish on [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages), choose **Settings → Pages → Source → GitHub Actions**. Run **Actions → Publish console demo → Run workflow** on the desired branch. Only that manual workflow publishes the demo.
+The [GitHub Pages workflow](.github/workflows/pages.yml) publishes the demo only when a push to `main` changes the UI, shared demo inputs, build dependencies or the workflow itself.
 
 ## Install and try a voice
 

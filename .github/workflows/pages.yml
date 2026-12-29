@@ -1,7 +1,19 @@
 name: Publish console demo
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pages.yml
+      - config.example.json
+      - package.json
+      - package-lock.json
+      - src/providers.js
+      - src/speech-text.js
+      - ui/index.html
+      - ui/src/**
+      - ui/tsconfig.json
+      - ui/vite.config.ts
 
 permissions: {}
 
