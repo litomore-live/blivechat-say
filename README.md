@@ -34,6 +34,12 @@ The plugin detects installed voices on startup and keeps the list in memory. The
 
 For Microsoft Edge voices, install the optional dependency in the sibling checkout using the [Edge TTS setup instructions](https://github.com/litomore-live/voices/blob/main/CONTRIBUTING.md#edge-online-voices). Run `npm run voices -- --edge` and copy an ID such as `edge:zh-CN-XiaoxiaoNeural` into `default.voice` or a viewer’s `users` entry. The plugin loads the online directory when a configured voice uses Edge. Text selected for Edge synthesis is sent to Microsoft.
 
+### Proxy settings
+
+The plugin and standalone settings UI use `HTTPS_PROXY` or `HTTP_PROXY` for outgoing fetch requests, including Fish Audio synthesis and voice lookups. Set these variables in the environment that starts blivechat or the UI. Use `NO_PROXY` to bypass specific hosts. Localhost connections stay direct.
+
+If neither proxy is set, macOS uses the static HTTP and HTTPS proxies in System Settings. A rule-based proxy such as Surge can still choose a direct connection. To disable automatic proxy selection for the plugin, set `NODE_USE_ENV_PROXY=0`. Restart the plugin or standalone UI after changing proxy settings.
+
 ### Use Fish Audio S3 Pro Free
 
 Set `FISH_AUDIO_S3_PRO_FREE_API_KEY` in the environment of the process that starts blivechat or the local settings UI. Run `npm run voices -- --fish` to see the built-in Fish Audio voice. Set `default.voice` or a viewer's `voice` to `fish:default`, or use `fish:<model-id>` with the Model ID copied from a Fish Audio voice. You can choose either option in the settings UI. After saving, run `npm start -- --test "你好，欢迎来到直播间！"` to hear the configured default. [Fish Audio Quick Start](https://docs.fish.audio/developer-guide/getting-started/quickstart)

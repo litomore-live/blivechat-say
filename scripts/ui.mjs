@@ -1,5 +1,6 @@
 import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';
+import {configureFetchProxy} from '../src/proxy.js';
 import {initializeConfig, loadConfig} from '../src/config.js';
 import {consoleApi, startUiServer} from '../src/ui-server.js';
 import {ensureUiBuild, root} from './ui-build.mjs';
@@ -7,6 +8,7 @@ import {ensureUiBuild, root} from './ui-build.mjs';
 try {
   const {values} = parseArgs({options: {config: {type: 'string'}, port: {type: 'string'}, dev: {type: 'boolean'}}});
   if (!['darwin', 'win32'].includes(process.platform)) throw new Error('语音控制台仅支持 macOS 和 Windows');
+  configureFetchProxy();
   const explicitPath = values.config || process.env.BLIVECHAT_SAY_CONFIG;
   const path = explicitPath ? resolve(explicitPath) : await initializeConfig();
   const {ui} = await loadConfig(path);

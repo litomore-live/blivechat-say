@@ -1,6 +1,7 @@
 import {parseArgs} from 'node:util';
 import {resolve} from 'node:path';
 import * as voices from '../../voices/src/index.js';
+import {configureFetchProxy} from './proxy.js';
 import {defaultConfigPath, initializeConfig} from './config.js';
 import {openVoiceState} from './voice-state.js';
 import {openHistory} from './history.js';
@@ -25,6 +26,7 @@ async function main() {
     return;
   }
   if (!['darwin', 'win32'].includes(process.platform)) throw new Error('仅支持 macOS 和 Windows');
+  configureFetchProxy();
   if (values.voices) {
     if (values.edge && values.fish) throw new Error('请指定一个音色来源');
     console.table(await listVoices(values.fish ? 'fish' : values.edge ? 'edge' : 'native'));
