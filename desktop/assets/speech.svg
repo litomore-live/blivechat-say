@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 24" shape-rendering="crispEdges">
+  <metadata>
+MIT License
+
+Copyright (c) 2026 LitoMore
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+  </metadata>
+  <path fill="#ff5bbd" d="M4 4h23v14h-3v2h-2v4h-2l-4-4H4z"/>
+  <path fill="#28163e" d="M4 0h18v2h2v2h2v11h-2v2h-2v1h-1v5h-3v-2h-2v-2h-2v-1H4v-1H2v-2H0V4h2V2h2z"/>
+  <path fill="white" d="M4 2h18v2h2v11h-2v1h-3v4h-1v-2h-2v-2H4v-1H2V4h2z"/>
+  <path fill="#28163e" d="M7 6h1V5h4v1h2V5h4v1h1v4h-1v1h-1v1h-1v1h-1v1h-1v1h-2v-1h-1v-1h-1v-1H9v-1H8v-1H7z"/>
+  <path fill="#ff5bbd" d="M8 7h1V6h2v1h1v1h2V7h1V6h2v1h1v3h-2v1h-1v1h-1v1h-2v-1h-1v-1h-1v-1H8z"/>
+  <path fill="#fff" d="M9 7h2v1H9z"/>
+</svg>

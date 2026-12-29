@@ -1,5 +1,89 @@
 # Contributing to blivechat-say
 
+For desktop work, [run MyGo in development](#run-mygo-in-development) or [build the standalone app](#build-the-mygo-desktop-preview). For plugin work, [install from source](#install-from-source) with a sibling `voices` checkout. You can also [preview the static demo](#preview-the-static-demo).
+
+## Run MyGo in development
+
+On an Apple Silicon Mac, install Xcode Command Line Tools, Go 1.27.5 or newer, Python 3.12 or newer, uv and Node.js 24 or newer with npm. From the repository root, run `npm ci --ignore-scripts` once for a new checkout. Choose one mode per session. Press Ctrl+C to stop it before switching modes.
+
+| Command | Console | Where edits go |
+| --- | --- | --- |
+| `npm run desktop:dev` | Local build on 3218 | Persistent development profile in `desktop/.cache/dev/profile/` |
+| `npm run desktop:dev -- --clone-profile` | Local build on 3218 | A temporary copy of the plugin profile |
+| `npm run desktop:dev -- --attach` | Existing service on 3210 | **Live plugin settings** |
+
+**Test local UI changes with real data.** Use `--clone-profile` to copy the plugin’s `config.json`, viewer and audio settings database, and activity history. The source defaults to `~/.config/blivechat-say/config.json` and respects `XDG_CONFIG_HOME`. To select a different file, run the following.
+
+```sh
+BLIVECHAT_SAY_CONFIG=/path/to/config.json npm run desktop:dev -- --clone-profile
+```
+
+The launcher takes an online SQLite backup of each available database, including committed WAL transactions. It enables the copied console on 3218 and disables automatic browser launch. The temporary copy survives MyGo rebuilds and is deleted when the development session exits normally. Use **数据目录** to inspect it during the session. The original profile stays untouched. Cloud requests still use the credentials available to your shell and can consume credits. Avoid connecting both instances to the same stream.
+
+**Manage the live plugin.** Start the existing service first, then use `--attach`. The native console connects to the settings API at [127.0.0.1:3210](http://127.0.0.1:3210). The service retains its credentials. Attach mode skips the web build and starts no additional speech or chat services. Changes and previews affect the running service immediately. Manage room connections in the original host. Quitting the desktop app leaves the host running.
+
+**Develop the local services.** The default and clone modes share ports 3218 and 12458 with the packaged app. Quit that app first. The first local run downloads the pinned sources and prepares a Python environment. Subsequent launches reuse the cache. MyGo watches Go files and the embedded artwork in `desktop/assets/`. Saving changes restarts the app and disconnects locally managed rooms. After changes to `ui/`, the backend, or either upstream project, stop and rerun the command.
+
+**Edit the native UI.** The room window in [launcher.go](desktop/launcher.go) and the six console pages in [console.go](desktop/console.go) use MyGo’s GPU-rendered controls. Both windows have custom draggable headers and traffic lights. [design.go](desktop/design.go) implements the [LitoMore Live UI design guide](https://github.com/litomore-live/ui/blob/d2f930118f4a260733e5567816dcaccea6403b84/DESIGN.md). The gallery SVGs include their own license notices. Keep the top navigation icons in `desktop/assets/nav-*.svg` aligned with [the web icons](ui/src/pixels.tsx). You do not need a checkout of the gallery.
+
+The React interface in `ui/` remains available through **Open in browser** and OBS. Both interfaces share the plugin’s loopback API. Keep [the Go client](desktop/api.go), [the browser client](ui/src/settings.ts) and [the API handlers](src/ui-api.js) in sync when changing settings, revision checks or previews. Run `(cd desktop && go test ./...)` for the native interaction and payload tests.
+
+To test local upstream changes in either local mode, follow the [local checkout instructions](#use-local-voices-or-blivechat-changes) and pass either or both paths.
+
+```sh
+npm run desktop:dev -- --voices ../voices --blivechat ../blivechat
+```
+
+## Build the MyGo desktop preview
+
+The preview targets **Apple Silicon Macs**. Install Xcode Command Line Tools, Git, Go 1.27.5 or newer, Python 3.12 or newer, uv, Node.js 24 or newer with npm, and `rsvg-convert` (Homebrew package `librsvg`). The first build needs internet access.
+
+Only this repository is required for a standard build. If you already have a checkout, start at `npm ci` in its root.
+
+```sh
+git clone https://github.com/litomore-live/blivechat-say.git
+cd blivechat-say
+npm ci --ignore-scripts
+python3 desktop/build.py
+open "desktop/dist/LitoMore Live.app"
+```
+
+[The builder](desktop/build.py) downloads and checks the SHA-256 digests of [Voices at f775e87](https://github.com/litomore-live/voices/tree/f775e87c33461fd8baa9c179f76af30afeb09d30), [BLiveChat at 848409d](https://github.com/xfgryujk/blivechat/tree/848409df78d2cca65d3cc8ffe938eb6b6f261b76), Node.js 24.24.0 and CPython 3.12.16. It caches downloads and upstream sources in `~/Library/Caches/live.litomore.blivechat-say/`. Update the revision and digest together when changing a pin.
+
+The build compiles the native windows, the plugin and BLiveChat web interfaces, and the Swift helpers, then packages the services and runtimes inside the app. Running `go run .` alone skips those resources. Quit the app from the menu bar before rebuilding. The app is ad hoc signed for local testing and has no Apple notarization.
+
+### Use local Voices or BLiveChat changes
+
+Pass either flag independently. Paths resolve from the working directory. For example, with all three repositories side by side, run the following from `blivechat-say`. Skip any clones you already have.
+
+```sh
+git clone https://github.com/litomore-live/voices.git ../voices
+git clone https://github.com/xfgryujk/blivechat.git ../blivechat
+(cd ../blivechat/frontend && npm install && npm run build)
+python3 desktop/build.py --voices ../voices --blivechat ../blivechat
+```
+
+The builder copies local sources, including uncommitted edits. It uses the host’s `uv.lock` and requires an existing `frontend/dist/index.html` for a local host. Rebuild that frontend after editing it. The packaged Voices copy uses [the desktop helper](desktop/helper.js) and does not need `../voices/node_modules`. Rebuild the app to pick up source changes.
+
+### Run and test the app
+
+Open the app, choose a room number or identity code, then connect. The speech console is available before connecting. Drag the title bar to move the window. Red hides it, yellow minimizes it and green toggles zoom. Use the menu bar to reopen the window or quit both services. No PM2 setup is required. Avoid connecting the desktop app and an existing plugin to the same stream, which can cause duplicate speech.
+
+| Default | Desktop preview | Standalone plugin |
+| --- | --- | --- |
+| Speech console | [127.0.0.1:3218](http://127.0.0.1:3218) | [127.0.0.1:3210](http://127.0.0.1:3210) |
+| BLiveChat | [127.0.0.1:12458](http://127.0.0.1:12458) | [127.0.0.1:12450](http://127.0.0.1:12450) on the existing host |
+| Speech settings | `~/Library/Application Support/LitoMore Live/speech.json` | `~/.config/blivechat-say/config.json` or the configured path |
+
+Use **数据目录** to inspect the desktop profile, activity database and `desktop.log`. The desktop app starts with separate settings. For cloud speech, supply provider credentials in the app process environment. The bundled Swift helper supports system voices without developer tools. Some Siri voices may only appear when the Swift interpreter is available.
+
+After building, run the desktop checks from the repository root. The Python tests use the bundled host with a simulated live connection.
+
+```sh
+(cd desktop && go test ./... && python3 -B -m unittest test_dev)
+"desktop/dist/LitoMore Live.app/Contents/Resources/python/bin/python3.12" -I -B desktop/test_host.py
+```
+
 ## Install from source
 
 Use Git and Node.js 24 or newer. For local playback, follow the [platform requirements](README.md#install-and-try-a-voice). If you only need the browser demo, skip to [Preview the static demo](#preview-the-static-demo).

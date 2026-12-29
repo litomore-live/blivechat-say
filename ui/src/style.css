@@ -85,8 +85,10 @@ svg { display: block; flex-shrink: 0; }
 .button-small { min-height: 32px; font-size: 13px; padding: 5px 10px; }
 .toolbar .reload { padding-inline: 9px; }
 .language-picker { position: relative; flex: none; }
-.language-picker svg { position: absolute; inset: 50% auto auto 10px; transform: translateY(-50%); pointer-events: none; }
-.language-picker select { padding: 6px 5px 6px 31px; font-size: 13px; font-weight: 500; }
+.language-picker svg { position: absolute; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.language-picker svg:first-child { left: 10px; }
+.language-picker svg:last-child { right: 8px; color: var(--accent); }
+.language-picker select { appearance: none; padding: 6px 25px 6px 31px; font-size: 13px; font-weight: 500; }
 
 .content { padding-block: 24px 16px; }
 .rules-panel { max-width: 680px; margin: 0 auto; }
@@ -271,7 +273,8 @@ textarea { min-height: 105px; resize: vertical; }
 }
 @media (max-width: 1240px) {
   .toolbar .button { padding-inline: 9px; font-size: 13px; }
-  .toolbar nav button { gap: 6px; padding-inline: 7px; }
+  .toolbar nav { gap: 6px; }
+  .toolbar nav button { gap: 6px; padding-inline: 5px; }
   .viewer-fields .field-grid { gap: 12px 18px; }
 }
 @media (840px < width <= 1100px) {
@@ -354,7 +357,8 @@ textarea { min-height: 105px; resize: vertical; }
   .artwork::before { top: 65%; }
   .artwork img { right: 0; }
   .brand span::after { display: none; }
-  .language-picker select { width: 36px; padding: 0; color: transparent; appearance: none; }
+  .language-picker select { width: 36px; padding: 0; color: transparent; }
+  .language-picker svg:last-child { display: none; }
   .language-picker option { color: var(--ink); }
   .panel-grid .field-grid:not(.gain-grid) { grid-template-columns: minmax(0, 1fr); }
   .toolbar .primary { white-space: normal; padding: 4px 6px; }

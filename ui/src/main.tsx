@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Check, CircleAlert, ExternalLink, FileText, Languages, Monitor, RotateCcw, Save} from 'lucide-react';
+import {Check, ChevronDown, CircleAlert, ExternalLink, FileText, Languages, Monitor, RotateCcw, Save} from 'lucide-react';
 import {Masthead, PixelIcon} from './pixels';
 import {EventsPanel, RulesPanel, VoicePanel} from './panels';
 import {ServicesPanel} from './services';
@@ -203,6 +203,7 @@ function App() {
             <option lang="en" value="en">English</option>
             <option lang="zh-CN" value="zh-CN">简体中文</option>
           </select>
+          <ChevronDown size={14} aria-hidden="true" />
         </label>
         <button type="button" className="button reload" title={t.reload} aria-label={t.reload} onClick={reload} disabled={loading || saving}><RotateCcw size={16} /></button>
         <button type="button" className="button primary" disabled={!dirty || saving || loading} onClick={save}><Save size={17} />{t.save}</button>

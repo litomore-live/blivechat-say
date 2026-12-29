@@ -19,6 +19,7 @@
     "ui": "node scripts/ui.mjs",
     "ui:dev": "node scripts/ui.mjs --dev",
     "ui:build": "tsc -p ui && vite build ui",
+    "desktop:dev": "python3 desktop/build.py --dev",
     "demo:build": "tsc -p ui && vite build ui --mode demo",
     "demo:preview": "vite preview ui --mode demo --host 127.0.0.1"
   },

@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import {existsSync} from 'node:fs';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -62,6 +63,8 @@ export function runPlayer(command, args, {signal, input, ...options}) {
 export async function playMacAudio(file, {audioDevice, gain, signal}) {
   if (!audioDevice) return runPlayer('/usr/bin/afplay', ['-v', String(gain), file], {signal});
   if (gain !== 1) {
+    const bundled = fileURLToPath(new URL('../native/play-audio', import.meta.url));
+    if (existsSync(bundled)) return runPlayer(bundled, [file, audioDevice, String(gain)], {signal});
     return runPlayer('/usr/bin/xcrun', ['swift', '-suppress-warnings', macPlayer, file, audioDevice, String(gain)], {signal});
   }
   const {command, args} = await ensureHelper();
