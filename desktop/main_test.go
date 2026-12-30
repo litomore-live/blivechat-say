@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 type messages struct{ bytes.Buffer }
@@ -46,4 +49,56 @@ func TestConnectionCommands(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &request); err != nil || request.Kind != "stop" || request.Value != "" {
 		t.Fatalf("unexpected disconnect: %v %v", request, err)
 	}
+}
+
+func TestLocalServiceLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "python/bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Imitate the host's status stream, including a late update after EOF.
+	script := `#!/bin/sh
+echo '{"state":"idle","port":3218}'
+cat >/dev/null
+echo '{"state":"live","port":3218,"room":"123"}'
+sleep 0.1
+`
+	if err := os.WriteFile(filepath.Join(bin, "python3.12"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	d := &Desktop{dir: dir, resources: dir}
+	defer d.stop()
+	wait := func(state string) {
+		t.Helper()
+		for limit := time.Now().Add(3 * time.Second); time.Now().Before(limit); {
+			if d.Status().State == state {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("wanted %s, got %+v", state, d.Status())
+	}
+	if err := d.start(); err != nil {
+		t.Fatal(err)
+	}
+	wait("idle")
+	if d.start() == nil {
+		t.Fatal("started two hosts")
+	}
+	go d.stop()
+	wait("stopping")
+	if d.start() == nil || d.Connect("room", "123") == nil {
+		t.Fatal("accepted commands during shutdown")
+	}
+	wait("stopped")
+	if !d.Status().canStart() || d.Status().ready() {
+		t.Fatal("stopped service cannot be restarted")
+	}
+	if err := d.start(); err != nil {
+		t.Fatal(err)
+	}
+	wait("idle")
+	d.stop()
+	wait("stopped")
 }

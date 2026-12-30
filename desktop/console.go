@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -16,6 +15,8 @@ import (
 
 type console struct {
 	api                                      api
+	cancel                                   context.CancelFunc
+	connection                               *ui.Signal[Status]
 	window                                   *mygo.Window
 	desktop                                  *Desktop
 	page, locale, message, selected, service *ui.Signal[string]
@@ -54,9 +55,13 @@ func (c *console) confirm(zh, en string) bool {
 	return err == nil && res.Button == 1
 }
 
-// Freeze request data before leaving the UI thread. All results are delivered
-// to the owning window, even when another console has opened since.
+// Capture the connection as well as the payload. A stopped service can be
+// started again in the same window while a request is in flight.
 func (c *console) send(path string, payload object, dest any, finish func(error)) {
+	client := c.api
+	if client.ctx == nil || client.ctx.Err() != nil {
+		return
+	}
 	var data []byte
 	if payload != nil {
 		var err error
@@ -66,14 +71,15 @@ func (c *console) send(path string, payload object, dest any, finish func(error)
 			return
 		}
 	}
+	owner := ui.Current()
 	zh := c.locale.Peek() == "简体中文"
 	go func() {
-		err := c.api.request(path, data, dest, zh)
-		if c.api.ctx.Err() != nil {
+		err := client.request(path, data, dest, zh)
+		if client.ctx.Err() != nil {
 			return
 		}
-		c.window.Update(func() {
-			if c.api.ctx.Err() == nil {
+		owner.Post(func() {
+			if client.ctx.Err() == nil {
 				finish(err)
 			}
 		})
@@ -141,22 +147,33 @@ func (c *console) loadVoices(id string) {
 	})
 }
 
-func (d *Desktop) newConsole(title, url string) *mygo.Window {
-	ctx, cancel := context.WithCancel(context.Background())
-	c := &console{api: api{base: url, ctx: ctx}, desktop: d, voices: map[string][]voice{}, loading: map[string]bool{}}
+func (d *Desktop) newConsole(title string) *mygo.Window {
+	c := &console{desktop: d}
 	c.window = mygo.NewWindow(mygo.WindowOptions{Title: title, Width: 1120, Height: 780, MinWidth: 940, MinHeight: 630,
 		Frameless: true, CornerRadius: 18, Content: ui.View(c.view)})
 	c.window.OnClose(func(e *mygo.CloseEvent) {
+		if d.mode == "attach" && !e.Quitting && d.tray != nil {
+			e.PreventDefault()
+			c.window.Hide()
+			return
+		}
 		if c.dirty != nil && c.dirty.Peek() && !c.confirm("放弃未保存的更改？", "Discard unsaved changes?") {
 			e.PreventDefault()
 		}
 	})
-	c.window.OnClosed(cancel)
+	c.window.OnClosed(func() {
+		if c.cancel != nil {
+			c.cancel()
+		}
+	})
 	return c.window
 }
 
 func (c *console) initSignals() {
 	applyTheme()
+	c.voices = map[string][]voice{}
+	c.loading = map[string]bool{}
+	c.connection = ui.NewSignal(Status{State: "starting"})
 	c.page = ui.NewSignal("viewers")
 	c.selected = ui.NewSignal("")
 	c.service = ui.NewSignal("native")
@@ -184,13 +201,72 @@ func (c *console) view() {
 	c.locale = ui.NewSignal(code)
 	c.sample = ui.NewSignal("")
 	ui.DynamicOn(c.locale.Get, func(_ string) { c.layout(prefs) })
-	ui.Current().Post(func() { c.settings(false); c.loadVoices("native"); c.loadVoices("fish") })
+	ui.Current().Post(c.syncConnection)
+	every(500*time.Millisecond, c.syncConnection)
 	every(3*time.Second, func() {
-		if c.page.Peek() == "viewers" && !c.busy.Peek() && c.window.IsVisible() {
+		if c.connection.Peek().ready() && c.page.Peek() == "viewers" && !c.busy.Peek() && c.window.IsVisible() {
 			c.refreshViewers()
 		}
 	})
 }
+
+func (c *console) syncConnection() {
+	next, prev := c.desktop.Status(), c.connection.Peek()
+	// Room changes don't affect an open settings page.
+	if next == prev || (next.ready() && prev.ready() && next.Port == prev.Port) {
+		return
+	}
+	if c.cancel != nil {
+		c.cancel()
+		c.cancel = nil
+		c.refreshing = false
+		clear(c.loading)
+		c.busy.Set(false)
+		c.playing.Set(false)
+		c.notify("", false)
+	}
+	if next.ready() {
+		c.api.base = next.url()
+		c.api.ctx, c.cancel = context.WithCancel(context.Background())
+		if !c.dirty.Peek() {
+			c.settings(false)
+		} else {
+			c.refreshViewers()
+		}
+		c.loadVoices("native")
+		c.loadVoices("fish")
+	}
+	c.connection.Set(next)
+}
+
+func (c *console) unavailable(st Status) {
+	ui.Column().Style(flex, s.Align(s.Center), s.Justify(s.Center), s.Gap(16)).Children(func() {
+		ui.Image(radio).Style(s.Width(100), s.Height(60))
+		switch {
+		case c.desktop.mode == "attach":
+			if st.State == "starting" {
+				ui.Text(c.t("正在检查 3210 服务…", "Checking port 3210…")).Style(note)
+				return
+			}
+			ui.Text(c.t("直连服务离线", "Service offline")).Style(bold, s.FontSize(21))
+			ui.Text(c.t("请在原 BLiveChat 中启动语音服务。控制台会自动重连。", "Start the speech service in BLiveChat. The console will reconnect automatically.")).Style(note)
+			primary(c.t("立即重试", "Retry now")).OnClick(func() { c.desktop.checkConsole(true); c.syncConnection() })
+		case st.State == "starting":
+			ui.Text(c.t("正在启动本地服务…", "Starting local services…")).Style(note)
+		case st.State == "stopping":
+			ui.Text(c.t("正在停止本地服务…", "Stopping local services…")).Style(note)
+		default:
+			ui.Text(c.t(stateNames[st.State], "Local services unavailable")).Style(bold, s.FontSize(21))
+			primary(c.t("启动服务", "Start services")).OnClick(func() {
+				if err := c.desktop.start(); err != nil {
+					c.notify(err.Error(), true)
+				}
+				c.syncConnection()
+			})
+		}
+	})
+}
+
 func (c *console) layout(prefs string) {
 	ui.Column().Style(full, s.Background(paper), s.TextColor(ink)).Children(func() {
 		c.toolbar(prefs)
@@ -206,7 +282,13 @@ func (c *console) layout(prefs string) {
 				button("×").Label("Dismiss").OnClick(func() { c.message.Set("") })
 			})
 		})
-		ui.DynamicOn(func() string { return fmt.Sprint(c.page.Get(), c.locale.Get(), c.render.Get(), c.busy.Get()) }, func(_ string) {
+		ui.DynamicOn(func() string {
+			return fmt.Sprint(c.page.Get(), c.locale.Get(), c.render.Get(), c.busy.Get(), c.connection.Get().State)
+		}, func(_ string) {
+			if st := c.connection.Peek(); !st.ready() {
+				c.unavailable(st)
+				return
+			}
 			if c.busy.Peek() || c.current.Config == nil {
 				ui.Column().Style(flex, s.Align(s.Center), s.Justify(s.Center), s.Gap(18)).Children(func() {
 					ui.Image(radio).Style(s.Width(100), s.Height(60))
@@ -247,7 +329,7 @@ func (c *console) toolbar(prefs string) {
 		if c.desktop.mode == "attach" {
 			badge, color = yellow, ink
 		}
-		ui.Text(c.connectionLabel()).Style(bold, s.FontSize(12), s.Background(badge), s.TextColor(color), s.Radius(5), s.Padding(5, 9))
+		ui.Text(c.connectionLabel).Style(bold, s.FontSize(12), s.Background(badge), s.TextColor(color), s.Radius(5), s.Padding(5, 9))
 		spacer()
 		ui.Text(func() string {
 			if c.busy.Get() {
@@ -261,22 +343,32 @@ func (c *console) toolbar(prefs string) {
 		ui.Select(c.locale, []string{"简体中文", "English"}).Style(dropdown).Label("Language").OnChange(func() {
 			_ = os.WriteFile(prefs, []byte(c.locale.Peek()), 0600)
 		}).Style(s.Width(116), s.Height(36))
-		button(func() string { return c.t("重新载入", "Reload") }).Disabled(c.busy).Style(s.Height(36)).OnClick(func() { c.settings(false) })
-		button(func() string { return c.t("保存设置", "Save") }).Style(s.Height(36), s.Background(pink), bold).Disabled(func() bool { return c.busy.Get() || !c.dirty.Get() }).OnClick(func() { c.settings(true) })
+		disabled := func() bool { return !c.connection.Get().ready() || c.busy.Get() }
+		button(func() string { return c.t("重新载入", "Reload") }).Disabled(disabled).Style(s.Height(36)).OnClick(func() { c.settings(false) })
+		button(func() string { return c.t("保存设置", "Save") }).Style(s.Height(36), s.Background(pink), bold).Disabled(func() bool { return disabled() || !c.dirty.Get() }).OnClick(func() { c.settings(true) })
 	})
 }
 
 func (c *console) connectionLabel() string {
+	st := c.connection.Get()
 	label := c.t("本地", "Local")
 	switch c.desktop.mode {
 	case "attach":
 		label = c.t("直连 · 实时生效", "Live changes")
+		if st.State == "starting" {
+			label = c.t("直连 · 检查中", "Checking")
+		} else if !st.ready() {
+			label = c.t("直连 · 离线", "Offline")
+		}
 	case "clone":
 		label = c.t("临时副本", "Snapshot")
 	case "dev":
 		label = c.t("开发", "Dev")
 	}
-	return label + " · " + strings.TrimSuffix(strings.TrimPrefix(c.api.base, "http://127.0.0.1:"), "/")
+	if st.Port > 0 {
+		return fmt.Sprintf("%s · %d", label, st.Port)
+	}
+	return label
 }
 
 // Use the same six pixel icons and active-page styling as ui/src/pixels.tsx.
@@ -309,6 +401,6 @@ func (c *console) navigation() {
 			})
 		}
 		spacer()
-		button(c.t("浏览器打开 ↗", "Open in browser ↗")).OnClick(func() { go mygo.Shell.OpenExternal(c.api.base) })
+		button(c.t("浏览器打开 ↗", "Open in browser ↗")).Disabled(func() bool { return !c.connection.Get().ready() }).OnClick(func() { go c.desktop.Open("browser") })
 	})
 }

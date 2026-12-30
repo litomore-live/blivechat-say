@@ -20,7 +20,7 @@ BLIVECHAT_SAY_CONFIG=/path/to/config.json npm run desktop:dev -- --clone-profile
 
 The launcher takes an online SQLite backup of each available database, including committed WAL transactions. It enables the copied console on 3218 and disables automatic browser launch. The temporary copy survives MyGo rebuilds and is deleted when the development session exits normally. Use **数据目录** to inspect it during the session. The original profile stays untouched. Cloud requests still use the credentials available to your shell and can consume credits. Avoid connecting both instances to the same stream.
 
-**Manage the live plugin.** Start the existing service first, then use `--attach`. The native console connects to the settings API at [127.0.0.1:3210](http://127.0.0.1:3210). The service retains its credentials. Attach mode skips the web build and starts no additional speech or chat services. Changes and previews affect the running service immediately. Manage room connections in the original host. Quitting the desktop app leaves the host running.
+**Manage the live plugin.** Use `--attach` to open the native console directly. It checks for the existing service at [127.0.0.1:3210](http://127.0.0.1:3210) and shows the connection status in the toolbar. If the service goes offline, the console keeps unsaved edits and retries automatically. Choose **立即重试** to check again right away. The service retains its credentials. Attach mode skips the web build and starts no additional speech or chat services. Changes and previews affect the running service immediately. Start or stop the service and manage rooms in the original host. Quitting the desktop app leaves the host running.
 
 **Develop the local services.** The default and clone modes share ports 3218 and 12458 with the packaged app. Quit that app first. The first local run downloads the pinned sources and prepares a Python environment. Subsequent launches reuse the cache. MyGo watches Go files and the embedded artwork in `desktop/assets/`. Saving changes restarts the app and disconnects locally managed rooms. After changes to `ui/`, the backend, or either upstream project, stop and rerun the command.
 
@@ -67,7 +67,15 @@ The builder copies local sources, including uncommitted edits. It uses the host�
 
 ### Run and test the app
 
-Open the app, choose a room number or identity code, then connect. The speech console is available before connecting. Drag the title bar to move the window. Red hides it, yellow minimizes it and green toggles zoom. Use the menu bar to reopen the window or quit both services. No PM2 setup is required. Avoid connecting the desktop app and an existing plugin to the same stream, which can cause duplicate speech.
+Opening the app starts its own BLiveChat and speech services. You can open the speech console before connecting to a room. Choose a room number or identity code, then connect. No PM2 setup is required.
+
+Use the room window or the menu bar to control the services.
+
+- **断开当前房间** disconnects the room and keeps both services running.
+- **停止服务** disconnects the room and stops both services. The app stays open.
+- **启动服务** starts both services again. An open console reconnects automatically. Connect to a room again when ready.
+
+Drag the title bar to move the room window. Red hides it, yellow minimizes it and green toggles zoom. Use the menu bar to reopen the window or quit the app and its services. Avoid connecting the desktop app and an existing plugin to the same stream, which can cause duplicate speech.
 
 | Default | Desktop preview | Standalone plugin |
 | --- | --- | --- |

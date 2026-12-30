@@ -13,10 +13,11 @@ import (
 
 func TestNativeConsole(t *testing.T) {
 	cfg := object{"users": object{"Mika": object{}}, "default": object{"playbackGains": object{}}, "events": object{"text": true}}
-	c := &console{desktop: &Desktop{}, api: api{base: "http://127.0.0.1:3218/"}, current: snapshot{Config: cfg}, changes: object{}, voices: map[string][]voice{}}
+	c := &console{desktop: &Desktop{}, current: snapshot{Config: cfg}, changes: object{}}
 	prefs := filepath.Join(t.TempDir(), "locale")
 	view := ui.NewTester(func() {
 		c.initSignals()
+		c.connection.Set(Status{State: "idle", Port: 3218})
 		c.locale = ui.NewSignal("简体中文")
 		c.sample = ui.NewSignal("")
 		ui.DynamicOn(c.locale.Get, func(_ string) { c.layout(prefs) })
@@ -217,5 +218,31 @@ func TestLogTable(t *testing.T) {
 	room, ok := view.Find("#12345")
 	if !ok || message.H >= next.Y-message.Y || message.X != next.X || room.X <= message.X || room.X+room.W > 892 {
 		t.Fatalf("expected a single aligned row: %+v %+v %+v", message, next, room)
+	}
+}
+
+func TestLauncherServiceActions(t *testing.T) {
+	for _, tt := range []struct{ state, action string }{
+		{"idle", "停止服务"}, {"live", "停止服务"}, {"stopping", ""}, {"stopped", "启动服务"}, {"failed", "启动服务"},
+	} {
+		t.Run(tt.state, func(t *testing.T) {
+			d := &Desktop{status: Status{State: tt.state, Port: 3218}}
+			view := ui.NewTester(func() { d.launcher(nil) }, 438, 436)
+			defer view.Close()
+			for _, label := range []string{"启动服务", "停止服务"} {
+				if view.HasText(label) != (tt.action == label) {
+					t.Fatalf("unexpected service action: %q", view.Texts())
+				}
+			}
+			if view.HasText("断开当前房间") != d.Status().activeRoom() {
+				t.Fatalf("unexpected room action: %q", view.Texts())
+			}
+			for _, label := range []string{"语音控制台", "BLiveChat ↗"} {
+				info, found := view.AccessNamed(label)
+				if !found || info.Disabled == d.Status().ready() || info.Offscreen {
+					t.Fatalf("unexpected %s state: %+v", label, info)
+				}
+			}
+		})
 	}
 }

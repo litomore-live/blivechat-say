@@ -28,7 +28,7 @@ func consoleAvailable(url string) bool {
 	return err == nil && strings.Contains(string(data), "<title>blivechat-say · Speech console</title>")
 }
 
-// Called by the launcher's status poll while attached. Limit the HTTP checks
+// Called by the console's status poll while attached. Limit the HTTP checks
 // independently of the UI's refresh rate.
 func (d *Desktop) checkConsole(force bool) {
 	d.mu.Lock()
@@ -37,6 +37,9 @@ func (d *Desktop) checkConsole(force bool) {
 		return
 	}
 	d.checking = true
+	if force && d.status.State == "offline" {
+		d.status.State = "starting"
+	}
 	go func() {
 		status := Status{State: "offline", Port: attachedPort}
 		if consoleAvailable(status.url()) {
